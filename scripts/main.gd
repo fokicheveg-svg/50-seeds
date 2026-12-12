@@ -196,6 +196,27 @@ func _make_player() -> void:
     body_mesh.position.y = 0.85
     body_mesh.material_override = _mat(Color(0.18, 0.42, 0.85))
     player.add_child(body_mesh)
+
+    # Simple straw hat: wide brim and a smaller crown.
+    var hat_brim := MeshInstance3D.new()
+    var brim_mesh := CylinderMesh.new()
+    brim_mesh.top_radius = 0.62
+    brim_mesh.bottom_radius = 0.62
+    brim_mesh.height = 0.09
+    hat_brim.mesh = brim_mesh
+    hat_brim.position = Vector3(0, 1.72, 0)
+    hat_brim.material_override = _mat(Color(0.82, 0.68, 0.34))
+    player.add_child(hat_brim)
+
+    var hat_crown := MeshInstance3D.new()
+    var crown_mesh := CylinderMesh.new()
+    crown_mesh.top_radius = 0.29
+    crown_mesh.bottom_radius = 0.34
+    crown_mesh.height = 0.34
+    hat_crown.mesh = crown_mesh
+    hat_crown.position = Vector3(0, 1.91, 0)
+    hat_crown.material_override = _mat(Color(0.91, 0.78, 0.45))
+    player.add_child(hat_crown)
     var shape := CollisionShape3D.new()
     var capsule_shape := CapsuleShape3D.new()
     capsule_shape.radius = 0.38
@@ -219,6 +240,13 @@ func _make_plot(pos: Vector3, index: int) -> void:
     add_child(plot_root)
     _box(plot_root, Vector3.ZERO, Vector3(2.7, 0.28, 2.7), Color(0.38, 0.22, 0.12), true, "Soil")
     _box(plot_root, Vector3(0, 0.16, 0), Vector3(2.45, 0.08, 2.45), Color(0.24, 0.14, 0.08), false, "Dirt")
+
+    # Four low wooden boards frame the garden bed.
+    var wood := Color(0.48, 0.29, 0.13)
+    _box(plot_root, Vector3(0, 0.27, -1.38), Vector3(2.9, 0.18, 0.18), wood, false, "WoodBorderBack")
+    _box(plot_root, Vector3(0, 0.27, 1.38), Vector3(2.9, 0.18, 0.18), wood, false, "WoodBorderFront")
+    _box(plot_root, Vector3(-1.38, 0.27, 0), Vector3(0.18, 0.18, 2.9), wood, false, "WoodBorderLeft")
+    _box(plot_root, Vector3(1.38, 0.27, 0), Vector3(0.18, 0.18, 2.9), wood, false, "WoodBorderRight")
     var label := Label3D.new()
     label.text = "Грядка %d" % (index + 1)
     label.position = Vector3(0, 0.5, -1.7)
@@ -479,6 +507,21 @@ func _spawn_plant(plot: Dictionary) -> void:
 func _set_plant_look(plot: Dictionary, ripe: bool) -> void:
     if not is_instance_valid(plot["plant"]):
         return
+    var ripe_label := plot["plant"].get_node_or_null("RipeLabel")
+    if ripe:
+        if ripe_label == null:
+            ripe_label = Label3D.new()
+            ripe_label.name = "RipeLabel"
+            ripe_label.text = "Созрело!"
+            ripe_label.position = Vector3(0, 2.35, 0)
+            ripe_label.font_size = 42
+            ripe_label.modulate = Color(1.0, 0.88, 0.18)
+            ripe_label.outline_size = 8
+            ripe_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+            plot["plant"].add_child(ripe_label)
+    elif ripe_label != null:
+        ripe_label.queue_free()
+
     for child in plot["plant"].get_children():
         if child is MeshInstance3D and child.name == "Fruit":
             child.material_override = _mat(Color(1.0, 0.22, 0.08) if ripe else Color(0.88, 0.18, 0.12))
