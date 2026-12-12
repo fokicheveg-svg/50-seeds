@@ -596,6 +596,8 @@ func _interact() -> void:
             mutations.append("rainbow")
         if crop_rng.randf_range(0.0, 100.0) < 1.0:
             mutations.append("colossal")
+        if crop_rng.randf_range(0.0, 100.0) < 30.0:
+            mutations.append("frozen")
         plot["mutation"] = mutations
         var rolled_crop := _crop_info(str(plot["kind"]), mutations)
         recent_rolls.append("%s (мутации: %s, число: %.2f)" % [str(rolled_crop["name"]), str(rolled_crop["mutation_name"]), roll])
@@ -835,7 +837,8 @@ func _crop_info(kind: String, mutation: Variant = []) -> Dictionary:
         "diamond": {"name": "Алмазный", "multiplier": 2.0},
         "big": {"name": "Большой", "multiplier": 1.5},
         "rainbow": {"name": "Радужный", "multiplier": 5.0},
-        "colossal": {"name": "Колоссальный", "multiplier": 10.0}
+        "colossal": {"name": "Колоссальный", "multiplier": 10.0},
+        "frozen": {"name": "Замороженный", "multiplier": 1.30}
     }
     var mutation_list: Array = []
     if mutation is Array:
@@ -890,6 +893,16 @@ func _apply_crop_mutation(plot: Dictionary, plant_root: Node3D) -> void:
         rainbow_material.shader = rainbow_shader
         for fruit in fruit_nodes:
             fruit.material_override = rainbow_material
+    elif mutations.has("frozen"):
+        var ice_material := StandardMaterial3D.new()
+        ice_material.albedo_color = Color(0.48, 0.88, 1.0)
+        ice_material.metallic = 0.28
+        ice_material.roughness = 0.16
+        ice_material.emission_enabled = true
+        ice_material.emission = Color(0.18, 0.62, 1.0)
+        ice_material.emission_energy_multiplier = 0.55
+        for fruit in fruit_nodes:
+            fruit.material_override = ice_material
     elif has_gold or has_diamond:
         var combined_material := StandardMaterial3D.new()
         if has_gold and has_diamond:
