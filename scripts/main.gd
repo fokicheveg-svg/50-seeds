@@ -762,9 +762,7 @@ func _set_plant_look(plot: Dictionary, ripe: bool) -> void:
     elif ripe_label != null:
         ripe_label.queue_free()
 
-    for child in plot["plant"].get_children():
-        if child is MeshInstance3D and child.name == "Fruit":
-            child.material_override = _mat(Color(1.0, 0.22, 0.08) if ripe else Color(0.88, 0.18, 0.12))
+    # Fruit colors are defined by their species; ripeness is shown by the label.
 
 func _update_hud() -> void:
     if hud_label:
