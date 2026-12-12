@@ -344,18 +344,30 @@ func _make_ui() -> void:
     index_dialog.transient = true
     index_dialog.exclusive = true
     layer.add_child(index_dialog)
+    index_dialog.close_requested.connect(index_dialog.hide)
+
+    var index_layout := VBoxContainer.new()
+    index_layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    index_dialog.add_child(index_layout)
 
     var index_scroll := ScrollContainer.new()
-    index_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    index_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    index_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     index_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
     index_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-    index_dialog.add_child(index_scroll)
+    index_layout.add_child(index_scroll)
 
     index_text = Label.new()
     index_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     index_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     index_text.custom_minimum_size = Vector2(380, 0)
     index_scroll.add_child(index_text)
+
+    var index_close_button := Button.new()
+    index_close_button.text = "Закрыть"
+    index_close_button.custom_minimum_size = Vector2(0, 44)
+    index_close_button.pressed.connect(index_dialog.hide)
+    index_layout.add_child(index_close_button)
 
     # Seed shop: one universal seed type, with random crops after planting.
     shop_dialog = Window.new()
@@ -365,6 +377,7 @@ func _make_ui() -> void:
     shop_dialog.transient = true
     shop_dialog.exclusive = true
     layer.add_child(shop_dialog)
+    shop_dialog.close_requested.connect(shop_dialog.hide)
 
     var shop_contents := VBoxContainer.new()
     shop_contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
