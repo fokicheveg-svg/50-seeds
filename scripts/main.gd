@@ -166,28 +166,13 @@ func _physics_process(_delta: float) -> void:
         player.rotation.y = lerp_angle(player.rotation.y, target_y, 0.18)
 
 func _unhandled_input(event: InputEvent) -> void:
+    # Camera is intentionally fixed: touch gestures and joystick movement
+    # never rotate it. This keeps mobile movement predictable.
     if event is InputEventKey and event.pressed and not event.echo:
         if event.keycode == KEY_E or event.keycode == KEY_F:
             _interact()
         elif event.keycode == KEY_Q:
             _water_nearest()
-    if event is InputEventScreenTouch:
-        if event.pressed:
-            var screen_size := get_viewport().get_visible_rect().size
-            # A camera gesture belongs to one finger only. It can begin
-            # only in the upper-right camera zone, never on the joystick
-            # or on the lower on-screen controls.
-            var in_camera_zone: bool = event.position.x > screen_size.x * 0.58 and event.position.y < screen_size.y * 0.62
-            if in_camera_zone and camera_touch_index == -1:
-                camera_touch_index = event.index
-                touch_look = true
-        elif event.index == camera_touch_index:
-            camera_touch_index = -1
-            touch_look = false
-    elif event is InputEventScreenDrag:
-        if touch_look and event.index == camera_touch_index:
-            camera_pivot.rotate_y(-event.relative.x * 0.006)
-            camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.004, -0.65, 0.25)
 
 func _make_world() -> void:
     var env := WorldEnvironment.new()
