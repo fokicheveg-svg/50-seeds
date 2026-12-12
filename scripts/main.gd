@@ -86,6 +86,8 @@ var shop_upgrade_panel: VBoxContainer
 var shop_upgrade_label: Label
 var extra_bed_tier := 0
 var plant_index: Dictionary = {}
+var crop_rng := RandomNumberGenerator.new()
+var recent_rolls: Array[String] = []
 var interact_button: Button
 var water_button: Button
 var move_input := Vector2.ZERO
@@ -95,6 +97,7 @@ var last_touch := Vector2.ZERO
 var is_running := false
 
 func _ready() -> void:
+    crop_rng.randomize()
     _make_world()
     _make_player()
     _make_ui()
@@ -498,7 +501,7 @@ func _interact() -> void:
         plot["planted"] = true
         plot["growth"] = 0.0
         plot["watered"] = false
-        var roll := randf() * 100.0
+        var roll := crop_rng.randf_range(0.0, 100.0)
         if roll < 30.0:
             plot["kind"] = "regular"
         elif roll < 50.0:
@@ -525,6 +528,10 @@ func _interact() -> void:
             plot["kind"] = "cherry"
         else:
             plot["kind"] = "starfruit"
+        var rolled_crop := _crop_info(str(plot["kind"]))
+        recent_rolls.append("%s (число: %.2f)" % [str(rolled_crop["name"]), roll])
+        if recent_rolls.size() > 20:
+            recent_rolls.pop_front()
         if is_instance_valid(plot["water_outline"]):
             plot["water_outline"].visible = false
         _spawn_plant(plot)
@@ -607,6 +614,13 @@ func _open_plant_index() -> void:
     else:
         for crop_name in plant_index.keys():
             lines.append("%s — собрано: %d" % [str(crop_name), int(plant_index[crop_name])])
+    lines.append("")
+    lines.append("Последние выпадения (до 20):")
+    if recent_rolls.is_empty():
+        lines.append("Пока посадок не было.")
+    else:
+        for i in range(recent_rolls.size() - 1, -1, -1):
+            lines.append("%d. %s" % [recent_rolls.size() - i, recent_rolls[i]])
     index_dialog.dialog_text = "\n".join(lines)
     index_dialog.popup_centered()
 
