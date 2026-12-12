@@ -282,7 +282,7 @@ func _make_plot(pos: Vector3, index: int) -> void:
     plots.append({
         "root": plot_root, "planted": false, "ripe": false,
         "growth": 0.0, "plant": null, "index": index,
-        "watered": false, "kind": "", "water_outline": null
+        "watered": false, "kind": "", "mutation": "", "water_outline": null
     })
     # Blue glowing border appears after this bed is watered.
     var outline := Node3D.new()
@@ -548,8 +548,21 @@ func _interact() -> void:
             plot["kind"] = "starfruit"
         else:
             plot["kind"] = "peas"
-        var rolled_crop := _crop_info(str(plot["kind"]))
-        recent_rolls.append("%s (число: %.2f)" % [str(rolled_crop["name"]), roll])
+        var mutation_roll := crop_rng.randf_range(0.0, 100.0)
+        if mutation_roll < 35.0:
+            plot["mutation"] = "gold"
+        elif mutation_roll < 45.0:
+            plot["mutation"] = "diamond"
+        elif mutation_roll < 65.0:
+            plot["mutation"] = "big"
+        elif mutation_roll < 70.0:
+            plot["mutation"] = "rainbow"
+        elif mutation_roll < 71.0:
+            plot["mutation"] = "colossal"
+        else:
+            plot["mutation"] = ""
+        var rolled_crop := _crop_info(str(plot["kind"]), str(plot["mutation"]))
+        recent_rolls.append("%s (мутация: %s, число: %.2f)" % [str(rolled_crop["name"]), str(rolled_crop["mutation_name"]), roll])
         if recent_rolls.size() > 20:
             recent_rolls.pop_front()
         if is_instance_valid(plot["water_outline"]):
@@ -557,7 +570,7 @@ func _interact() -> void:
         _spawn_plant(plot)
         _say("Семя посажено! Поливай его и подожди немного.")
     elif plot["ripe"]:
-        var crop_data := _crop_info(str(plot["kind"]))
+        var crop_data := _crop_info(str(plot["kind"]), str(plot.get("mutation", "")))
         var reward: int = int(crop_data["price"])
         var crop_name: String = str(crop_data["name"])
         plant_index[crop_name] = int(plant_index.get(crop_name, 0)) + 1
@@ -566,6 +579,7 @@ func _interact() -> void:
         plot["growth"] = 0.0
         plot["watered"] = false
         plot["kind"] = ""
+        plot["mutation"] = ""
         if is_instance_valid(plot["water_outline"]):
             plot["water_outline"].visible = false
         if is_instance_valid(plot["plant"]):
@@ -733,7 +747,10 @@ func _spawn_plant(plot: Dictionary) -> void:
     else:
         _spawn_new_crop_visual(root, str(plot["kind"]))
 
-func _crop_info(kind: String) -> Dictionary:
+    _apply_crop_mutation(plot, root)
+
+
+func _crop_info(kind: String, mutation: String = "") -> Dictionary:
     var crops := {
         "regular": {"name": "Клубника", "price": 5},
         "banana": {"name": "Банан", "price": 10},
@@ -750,7 +767,66 @@ func _crop_info(kind: String) -> Dictionary:
         "starfruit": {"name": "Карамбола", "price": 80},
         "peas": {"name": "Горох", "price": 19}
     }
-    return crops.get(kind, {"name": "Неизвестный фрукт", "price": 1})
+    var result: Dictionary = crops.get(kind, {"name": "Неизвестный фрукт", "price": 1}).duplicate()
+    var mutation_data := {
+        "": {"name": "", "multiplier": 1.0},
+        "gold": {"name": "Золотой", "multiplier": 1.25},
+        "diamond": {"name": "Алмазный", "multiplier": 2.0},
+        "big": {"name": "Большой", "multiplier": 1.5},
+        "rainbow": {"name": "Радужный", "multiplier": 5.0},
+        "colossal": {"name": "Колоссальный", "multiplier": 10.0}
+    }
+    var mutation_info: Dictionary = mutation_data.get(mutation, mutation_data[""])
+    result["mutation_name"] = str(mutation_info["name"])
+    result["price"] = int(round(float(result["price"]) * float(mutation_info["multiplier"])))
+    if mutation != "":
+        result["name"] = "%s %s" % [str(mutation_info["name"]), str(result["name"]).to_lower()]
+    return result
+
+
+func _apply_crop_mutation(plot: Dictionary, plant_root: Node3D) -> void:
+    var mutation := str(plot.get("mutation", ""))
+    if mutation == "":
+        return
+
+    var mutation_label := Label3D.new()
+    mutation_label.name = "MutationLabel"
+    mutation_label.text = str(_crop_info(str(plot["kind"]), mutation)["mutation_name"])
+    mutation_label.position = Vector3(0, 2.55, 0)
+    mutation_label.font_size = 30
+    mutation_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    mutation_label.modulate = Color(1.0, 0.88, 0.24)
+    plant_root.add_child(mutation_label)
+
+    var rainbow_material := ShaderMaterial.new()
+    if mutation == "rainbow":
+        var rainbow_shader := Shader.new()
+        rainbow_shader.code = "shader_type spatial;\nvoid fragment() {\n float h = fract(TIME * 0.35 + UV.x * 0.45 + UV.y * 0.2);\n vec3 p = abs(fract(h + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0);\n ALBEDO = clamp(p - 1.0, 0.0, 1.0);\n EMISSION = ALBEDO * 0.22;\n ROUGHNESS = 0.28;\n}"
+        rainbow_material.shader = rainbow_shader
+
+    var fruit_nodes: Array[MeshInstance3D] = []
+    _find_mutation_fruits(plant_root, fruit_nodes)
+    for fruit in fruit_nodes:
+        match mutation:
+            "gold":
+                fruit.material_override = _mat(Color(1.0, 0.68, 0.06))
+            "diamond":
+                fruit.material_override = _mat(Color(0.25, 0.88, 1.0))
+            "rainbow":
+                fruit.material_override = rainbow_material
+        if mutation == "big":
+            fruit.scale *= 1.5
+        elif mutation == "colossal":
+            fruit.scale *= 10.0
+
+
+func _find_mutation_fruits(node: Node, found: Array[MeshInstance3D]) -> void:
+    for child in node.get_children():
+        if child is MeshInstance3D:
+            var node_name := str(child.name)
+            if node_name.contains("Fruit") or node_name.contains("Grape") or node_name.contains("Banana") or node_name.contains("PeaPod") or node_name == "PineappleBody" or node_name == "Cherry":
+                found.append(child as MeshInstance3D)
+        _find_mutation_fruits(child, found)
 
 
 func _spawn_new_crop_visual(root: Node3D, kind: String) -> void:
