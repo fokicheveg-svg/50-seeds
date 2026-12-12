@@ -659,7 +659,7 @@ func _update_hud() -> void:
         for p in plots:
             if p["planted"]: planted += 1
             if p["ripe"]: ready += 1
-        hud_label.text = "🌱 Семена: %d / 50\n🪙 Монеты: %d\n🌳 Растёт: %d   🍎 Готово: %d" % [seeds, coins, planted - ready, ready]
+        hud_label.text = "🌱 Семена: %d\n🪙 Монеты: %d\n🌳 Растёт: %d   🍎 Готово: %d" % [seeds, coins, planted - ready, ready]
 
 func _say(text: String) -> void:
     if message_label:
