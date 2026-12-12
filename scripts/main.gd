@@ -70,6 +70,8 @@ var camera_pivot: Node3D
 var camera: Camera3D
 var hud_label: Label
 var message_label: Label
+var index_dialog: AcceptDialog
+var plant_index: Dictionary = {}
 var interact_button: Button
 var water_button: Button
 var move_input := Vector2.ZERO
@@ -311,6 +313,19 @@ func _make_ui() -> void:
     panel.custom_minimum_size = Vector2(270, 76)
     layer.add_child(panel)
 
+    index_dialog = AcceptDialog.new()
+    index_dialog.title = "Индекс растений"
+    layer.add_child(index_dialog)
+
+    var index_button := Button.new()
+    index_button.text = "Индекс"
+    index_button.position = Vector2(-330, 16)
+    index_button.anchor_left = 1
+    index_button.anchor_right = 1
+    index_button.custom_minimum_size = Vector2(145, 54)
+    index_button.pressed.connect(_open_plant_index)
+    layer.add_child(index_button)
+
     var shop_button := Button.new()
     shop_button.text = "Магазин"
     shop_button.position = Vector2(-170, 16)
@@ -396,14 +411,21 @@ func _interact() -> void:
         plot["planted"] = true
         plot["growth"] = 0.0
         plot["watered"] = false
-        plot["kind"] = "banana" if randf() < 0.35 else "regular"
+        var roll := randf()
+        if roll < 0.35:
+            plot["kind"] = "banana"
+        elif roll < 0.50:
+            plot["kind"] = "dragon"
+        else:
+            plot["kind"] = "regular"
         if is_instance_valid(plot["water_outline"]):
             plot["water_outline"].visible = false
         _spawn_plant(plot)
         _say("Семя посажено! Поливай его и подожди немного.")
     elif plot["ripe"]:
-        var reward := 10 if plot["kind"] == "banana" else 5
-        var crop_name := "Бананы" if plot["kind"] == "banana" else "Урожай"
+        var reward := 10 if plot["kind"] == "banana" else (12 if plot["kind"] == "dragon" else 5)
+        var crop_name := "Бананы" if plot["kind"] == "banana" else ("Драконий фрукт" if plot["kind"] == "dragon" else "Обычный урожай")
+        plant_index[crop_name] = int(plant_index.get(crop_name, 0)) + 1
         plot["planted"] = false
         plot["ripe"] = false
         plot["growth"] = 0.0
@@ -421,6 +443,16 @@ func _interact() -> void:
 
 func _open_shop() -> void:
     _say("Магазин скоро откроется! Здесь появятся семена и улучшения.")
+
+func _open_plant_index() -> void:
+    var lines: Array[String] = ["Растения, которые ты вырастил и собрал:"]
+    if plant_index.is_empty():
+        lines.append("Пока здесь пусто. Вырасти и собери первое растение!")
+    else:
+        for crop_name in plant_index.keys():
+            lines.append("%s — собрано: %d" % [str(crop_name), int(plant_index[crop_name])])
+    index_dialog.dialog_text = "\n".join(lines)
+    index_dialog.popup_centered()
 
 
 func _water_nearest() -> void:
@@ -481,8 +513,35 @@ func _spawn_plant(plot: Dictionary) -> void:
             banana.material_override = _mat(Color(0.98, 0.78, 0.12))
             banana.name = "BananaFruit"
             root.add_child(banana)
+    elif plot["kind"] == "dragon":
+        # Dragon-fruit cactus with pink fruit and green scales.
+        _box(root, Vector3(0, 0.72, 0), Vector3(0.22, 1.35, 0.22), Color(0.12, 0.42, 0.20), false, "DragonStem")
+        for side in [-1.0, 1.0]:
+            _box(root, Vector3(side * 0.34, 0.95, 0), Vector3(0.72, 0.16, 0.18), Color(0.14, 0.48, 0.22), false, "DragonBranch")
+        var dragon_fruit := MeshInstance3D.new()
+        var dragon_mesh := SphereMesh.new()
+        dragon_mesh.radius = 0.34
+        dragon_mesh.height = 0.62
+        dragon_fruit.mesh = dragon_mesh
+        dragon_fruit.position = Vector3(0.28, 1.55, 0.02)
+        dragon_fruit.scale = Vector3(0.9, 1.0, 0.9)
+        dragon_fruit.material_override = _mat(Color(0.92, 0.12, 0.42))
+        dragon_fruit.name = "DragonFruit"
+        root.add_child(dragon_fruit)
+        for i in range(5):
+            var scale_leaf := MeshInstance3D.new()
+            var scale_mesh := SphereMesh.new()
+            scale_mesh.radius = 0.16
+            scale_mesh.height = 0.12
+            scale_leaf.mesh = scale_mesh
+            var angle := TAU * float(i) / 5.0
+            scale_leaf.position = dragon_fruit.position + Vector3(cos(angle) * 0.28, sin(angle) * 0.25, 0.0)
+            scale_leaf.scale = Vector3(1.0, 0.45, 0.5)
+            scale_leaf.material_override = _mat(Color(0.18, 0.62, 0.24))
+            scale_leaf.name = "DragonScale"
+            root.add_child(scale_leaf)
     else:
-        # The original simple fruit plant remains the other 50% outcome.
+        # The original simple fruit plant remains the 50% outcome.
         _box(root, Vector3(0, 0.55, 0), Vector3(0.12, 1.0, 0.12), Color(0.15, 0.42, 0.12), false, "Stem")
         for p in [Vector3(-0.35, 0.75, 0), Vector3(0.35, 0.8, 0.1), Vector3(0, 1.0, -0.25)]:
             var leaf := MeshInstance3D.new()
