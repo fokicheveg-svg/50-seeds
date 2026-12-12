@@ -150,7 +150,7 @@ func _unhandled_input(event: InputEvent) -> void:
             # A camera gesture belongs to one finger only. It can begin
             # only in the upper-right camera zone, never on the joystick
             # or on the lower on-screen controls.
-            var in_camera_zone := event.position.x > screen_size.x * 0.58 and event.position.y < screen_size.y * 0.62
+            var in_camera_zone: bool = event.position.x > screen_size.x * 0.58 and event.position.y < screen_size.y * 0.62
             if in_camera_zone and camera_touch_index == -1:
                 camera_touch_index = event.index
                 touch_look = true
