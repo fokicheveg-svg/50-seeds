@@ -1,0 +1,525 @@
+extends Node3D
+
+class GardenVirtualJoystick extends Control:
+    signal moved(direction: Vector2)
+
+    var knob_position := Vector2.ZERO
+    var active := false
+    var radius := 66.0
+    var knob_radius := 27.0
+
+    func _ready() -> void:
+        custom_minimum_size = Vector2(160, 160)
+        mouse_filter = Control.MOUSE_FILTER_STOP
+        queue_redraw()
+
+    func _draw() -> void:
+        var center := size * 0.5
+        draw_circle(center, radius, Color(0.08, 0.10, 0.12, 0.38))
+        draw_arc(center, radius, 0.0, TAU, 64, Color(1, 1, 1, 0.65), 3.0)
+        var knob := center + knob_position * radius
+        draw_circle(knob, knob_radius, Color(0.82, 0.88, 0.95, 0.88))
+        draw_arc(knob, knob_radius, 0.0, TAU, 48, Color(1, 1, 1, 0.95), 2.0)
+
+    func _gui_input(event: InputEvent) -> void:
+        if event is InputEventScreenTouch:
+            if event.pressed:
+                active = true
+                _update_stick(event.position)
+            else:
+                active = false
+                knob_position = Vector2.ZERO
+                moved.emit(Vector2.ZERO)
+                queue_redraw()
+            accept_event()
+        elif event is InputEventScreenDrag and active:
+            _update_stick(event.position)
+            accept_event()
+        elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+            active = event.pressed
+            if active:
+                _update_stick(event.position)
+            else:
+                knob_position = Vector2.ZERO
+                moved.emit(Vector2.ZERO)
+                queue_redraw()
+            accept_event()
+        elif event is InputEventMouseMotion and active:
+            _update_stick(event.position)
+            accept_event()
+
+    func _update_stick(local_position: Vector2) -> void:
+        var offset := local_position - size * 0.5
+        knob_position = offset / radius
+        if knob_position.length() > 1.0:
+            knob_position = knob_position.normalized()
+        moved.emit(Vector2(knob_position.x, -knob_position.y))
+        queue_redraw()
+
+
+const STARTING_SEEDS := 50
+const WALK_SPEED := 4.2
+const RUN_SPEED := 7.0
+const GROW_SECONDS := 35.0
+
+var seeds := STARTING_SEEDS
+var coins := 0
+var plots: Array[Dictionary] = []
+var player: CharacterBody3D
+var camera_pivot: Node3D
+var camera: Camera3D
+var hud_label: Label
+var message_label: Label
+var interact_button: Button
+var water_button: Button
+var move_input := Vector2.ZERO
+var touch_look := false
+var last_touch := Vector2.ZERO
+var is_running := false
+
+func _ready() -> void:
+    _make_world()
+    _make_player()
+    _make_ui()
+    _update_hud()
+
+func _process(delta: float) -> void:
+    for plot in plots:
+        if plot["planted"] and not plot["ripe"]:
+            plot["growth"] = minf(plot["growth"] + delta, GROW_SECONDS)
+            if plot["growth"] >= GROW_SECONDS:
+                plot["ripe"] = true
+                _set_plant_look(plot, true)
+                _say("Готово! Можно собирать урожай.")
+    _update_hud()
+
+func _physics_process(_delta: float) -> void:
+    if player == null:
+        return
+    # Joystick convention: X = left/right, Y = forward/back.
+    # Convert that input using the camera's horizontal axes so movement
+    # always matches the screen-relative direction the player expects.
+    var input_dir := move_input
+    if Input.is_action_pressed("move_forward"): input_dir.y += 1.0
+    if Input.is_action_pressed("move_back"): input_dir.y -= 1.0
+    if Input.is_action_pressed("move_left"): input_dir.x -= 1.0
+    if Input.is_action_pressed("move_right"): input_dir.x += 1.0
+    input_dir = input_dir.limit_length(1.0)
+    var speed := RUN_SPEED if is_running or Input.is_key_pressed(KEY_SHIFT) else WALK_SPEED
+    var forward := -camera_pivot.global_transform.basis.z
+    var right := camera_pivot.global_transform.basis.x
+    forward.y = 0.0
+    right.y = 0.0
+    forward = forward.normalized()
+    right = right.normalized()
+    var direction := (right * input_dir.x + forward * input_dir.y).normalized()
+    direction.y = 0
+    direction = direction.normalized()
+    player.velocity.x = direction.x * speed
+    player.velocity.z = direction.z * speed
+    if not player.is_on_floor():
+        player.velocity.y -= 20.0 * get_physics_process_delta_time()
+    else:
+        if Input.is_action_just_pressed("jump"):
+            player.velocity.y = 6.5
+    player.move_and_slide()
+    if direction.length() > 0.1:
+        var target_y := atan2(-direction.x, -direction.z)
+        player.rotation.y = lerp_angle(player.rotation.y, target_y, 0.18)
+
+func _unhandled_input(event: InputEvent) -> void:
+    if event is InputEventKey and event.pressed and not event.echo:
+        if event.keycode == KEY_E or event.keycode == KEY_F:
+            _interact()
+        elif event.keycode == KEY_Q:
+            _water_nearest()
+    if event is InputEventScreenTouch:
+        if event.pressed:
+            last_touch = event.position
+            var screen_size := get_viewport().get_visible_rect().size
+            # Camera control is restricted to the upper-right area.
+            # The entire lower-left area is reserved for the movement joystick.
+            touch_look = event.position.x > screen_size.x * 0.55 and event.position.y < screen_size.y * 0.78
+        else:
+            touch_look = false
+    elif event is InputEventScreenDrag and touch_look:
+        camera_pivot.rotate_y(-event.relative.x * 0.006)
+        camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.004, -0.65, 0.25)
+
+func _make_world() -> void:
+    var env := WorldEnvironment.new()
+    var environment := Environment.new()
+    environment.background_mode = Environment.BG_SKY
+    environment.sky = Sky.new()
+    environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    environment.ambient_light_color = Color(0.72, 0.78, 0.86)
+    environment.ambient_light_energy = 0.8
+    env.environment = environment
+    add_child(env)
+
+    var sun := DirectionalLight3D.new()
+    sun.rotation_degrees = Vector3(-48, -30, 0)
+    sun.light_energy = 1.2
+    add_child(sun)
+
+    _box(self, Vector3(0, -0.25, 0), Vector3(48, 0.5, 48), Color(0.28, 0.55, 0.24), true, "Grass")
+    _box(self, Vector3(0, -0.05, 0), Vector3(13, 0.08, 34), Color(0.48, 0.43, 0.34), false, "Path")
+    _box(self, Vector3(0, -0.04, 0), Vector3(34, 0.08, 13), Color(0.48, 0.43, 0.34), false, "CrossPath")
+
+    # Eight garden beds, each starts empty.
+    var positions := [
+        Vector3(-7, 0, -8), Vector3(-3.5, 0, -8), Vector3(0, 0, -8), Vector3(3.5, 0, -8),
+        Vector3(-7, 0, 8), Vector3(-3.5, 0, 8), Vector3(0, 0, 8), Vector3(3.5, 0, 8)
+    ]
+    for i in positions.size():
+        _make_plot(positions[i], i)
+
+    for x in [-19.0, 19.0]:
+        for z in [-18.0, -9.0, 0.0, 9.0, 18.0]:
+            _make_tree(Vector3(x, 0, z))
+    for z in [-19.0, 19.0]:
+        for x in [-15.0, -7.0, 7.0, 15.0]:
+            _make_tree(Vector3(x, 0, z))
+
+    _make_fence()
+
+func _make_player() -> void:
+    player = CharacterBody3D.new()
+    player.name = "Player"
+    player.position = Vector3(0, 1.1, 15)
+    add_child(player)
+    var capsule := CapsuleMesh.new()
+    capsule.radius = 0.38
+    capsule.height = 1.7
+    var body_mesh := MeshInstance3D.new()
+    body_mesh.mesh = capsule
+    body_mesh.position.y = 0.85
+    body_mesh.material_override = _mat(Color(0.18, 0.42, 0.85))
+    player.add_child(body_mesh)
+    var shape := CollisionShape3D.new()
+    var capsule_shape := CapsuleShape3D.new()
+    capsule_shape.radius = 0.38
+    capsule_shape.height = 1.7
+    shape.shape = capsule_shape
+    shape.position.y = 0.85
+    player.add_child(shape)
+
+    camera_pivot = Node3D.new()
+    camera_pivot.position.y = 1.45
+    player.add_child(camera_pivot)
+    camera = Camera3D.new()
+    camera.position = Vector3(0, 2.2, 5.5)
+    camera.rotation_degrees.x = -12
+    camera.current = true
+    camera_pivot.add_child(camera)
+
+func _make_plot(pos: Vector3, index: int) -> void:
+    var plot_root := Node3D.new()
+    plot_root.position = pos
+    add_child(plot_root)
+    _box(plot_root, Vector3.ZERO, Vector3(2.7, 0.28, 2.7), Color(0.38, 0.22, 0.12), true, "Soil")
+    _box(plot_root, Vector3(0, 0.16, 0), Vector3(2.45, 0.08, 2.45), Color(0.24, 0.14, 0.08), false, "Dirt")
+    var label := Label3D.new()
+    label.text = "Грядка %d" % (index + 1)
+    label.position = Vector3(0, 0.5, -1.7)
+    label.font_size = 32
+    label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    plot_root.add_child(label)
+    plots.append({
+        "root": plot_root, "planted": false, "ripe": false,
+        "growth": 0.0, "plant": null, "index": index,
+        "watered": false, "kind": "", "water_outline": null
+    })
+    # Blue glowing border appears after this bed is watered.
+    var outline := Node3D.new()
+    outline.position.y = 0.23
+    plot_root.add_child(outline)
+    var glow := StandardMaterial3D.new()
+    glow.albedo_color = Color(0.08, 0.45, 1.0)
+    glow.emission_enabled = true
+    glow.emission = Color(0.04, 0.28, 1.0)
+    glow.emission_energy_multiplier = 1.8
+    glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    var bars := [
+        [Vector3(0, 0, -1.28), Vector3(2.55, 0.045, 0.055)],
+        [Vector3(0, 0, 1.28), Vector3(2.55, 0.045, 0.055)],
+        [Vector3(-1.28, 0, 0), Vector3(0.055, 0.045, 2.55)],
+        [Vector3(1.28, 0, 0), Vector3(0.055, 0.045, 2.55)]
+    ]
+    for bar in bars:
+        var edge := MeshInstance3D.new()
+        var edge_mesh := BoxMesh.new()
+        edge_mesh.size = bar[1]
+        edge.mesh = edge_mesh
+        edge.position = bar[0]
+        edge.material_override = glow
+        outline.add_child(edge)
+    outline.visible = false
+    plots[plots.size() - 1]["water_outline"] = outline
+
+func _make_tree(pos: Vector3) -> void:
+    var trunk := _box(self, pos + Vector3(0, 1.0, 0), Vector3(0.45, 2.0, 0.45), Color(0.34, 0.19, 0.09), false, "TreeTrunk")
+    var crown := MeshInstance3D.new()
+    var mesh := SphereMesh.new()
+    mesh.radius = 1.25
+    mesh.height = 2.5
+    crown.mesh = mesh
+    crown.position = pos + Vector3(0, 2.7, 0)
+    crown.material_override = _mat(Color(0.12, 0.38, 0.15))
+    add_child(crown)
+
+func _make_fence() -> void:
+    for i in range(-11, 12):
+        _box(self, Vector3(i * 1.0, 0.45, -22), Vector3(0.12, 0.9, 0.12), Color(0.55, 0.35, 0.18), false)
+        _box(self, Vector3(i * 1.0, 0.45, 22), Vector3(0.12, 0.9, 0.12), Color(0.55, 0.35, 0.18), false)
+    _box(self, Vector3(0, 0.65, -22), Vector3(23, 0.12, 0.12), Color(0.55, 0.35, 0.18), false)
+    _box(self, Vector3(0, 0.65, 22), Vector3(23, 0.12, 0.12), Color(0.55, 0.35, 0.18), false)
+
+func _make_ui() -> void:
+    var layer := CanvasLayer.new()
+    add_child(layer)
+    var panel := PanelContainer.new()
+    panel.position = Vector2(16, 14)
+    panel.custom_minimum_size = Vector2(270, 76)
+    layer.add_child(panel)
+
+    var shop_button := Button.new()
+    shop_button.text = "Магазин"
+    shop_button.position = Vector2(-170, 16)
+    shop_button.anchor_left = 1
+    shop_button.anchor_right = 1
+    shop_button.custom_minimum_size = Vector2(150, 54)
+    shop_button.pressed.connect(_open_shop)
+    layer.add_child(shop_button)
+
+    hud_label = Label.new()
+    hud_label.add_theme_font_size_override("font_size", 22)
+    panel.add_child(hud_label)
+
+    message_label = Label.new()
+    message_label.position = Vector2(16, 105)
+    message_label.add_theme_font_size_override("font_size", 20)
+    message_label.add_theme_color_override("font_color", Color.WHITE)
+    layer.add_child(message_label)
+
+    var interact := Button.new()
+    interact.text = "Посадить / собрать"
+    interact.position = Vector2(-210, -145)
+    interact.anchor_left = 1
+    interact.anchor_top = 1
+    interact.anchor_right = 1
+    interact.anchor_bottom = 1
+    interact.custom_minimum_size = Vector2(190, 62)
+    interact.pressed.connect(_interact)
+    layer.add_child(interact)
+
+    var water := Button.new()
+    water.text = "Полить"
+    water.position = Vector2(-210, -75)
+    water.anchor_left = 1
+    water.anchor_top = 1
+    water.anchor_right = 1
+    water.anchor_bottom = 1
+    water.custom_minimum_size = Vector2(190, 58)
+    water.pressed.connect(_water_nearest)
+    layer.add_child(water)
+
+    var jump := Button.new()
+    jump.text = "Прыжок"
+    jump.position = Vector2(-420, -75)
+    jump.anchor_left = 1
+    jump.anchor_top = 1
+    jump.anchor_right = 1
+    jump.anchor_bottom = 1
+    jump.custom_minimum_size = Vector2(110, 58)
+    jump.pressed.connect(func(): player.velocity.y = 6.5)
+    layer.add_child(jump)
+
+    var run := Button.new()
+    run.text = "Бег"
+    run.position = Vector2(20, -75)
+    run.anchor_top = 1
+    run.anchor_bottom = 1
+    run.custom_minimum_size = Vector2(110, 58)
+    run.button_down.connect(func(): is_running = true)
+    run.button_up.connect(func(): is_running = false)
+    layer.add_child(run)
+
+    # Analog joystick on the lower-left side. Camera is controlled only
+    # by swiping on the open right half of the screen.
+    var joystick := GardenVirtualJoystick.new()
+    joystick.name = "GardenVirtualJoystick"
+    joystick.position = Vector2(20, -190)
+    joystick.anchor_top = 1
+    joystick.anchor_bottom = 1
+    joystick.moved.connect(func(direction: Vector2): move_input = direction)
+    layer.add_child(joystick)
+
+func _interact() -> void:
+    var plot := _nearest_plot()
+    if plot.is_empty():
+        _say("Подойди поближе к грядке.")
+        return
+    if not plot["planted"]:
+        if seeds <= 0:
+            _say("Семена закончились! Собери урожай и купи новые.")
+            return
+        seeds -= 1
+        plot["planted"] = true
+        plot["growth"] = 0.0
+        plot["watered"] = false
+        plot["kind"] = "banana" if randf() < 0.35 else "regular"
+        if is_instance_valid(plot["water_outline"]):
+            plot["water_outline"].visible = false
+        _spawn_plant(plot)
+        _say("Семя посажено! Поливай его и подожди немного.")
+    elif plot["ripe"]:
+        var reward := 10 if plot["kind"] == "banana" else 5
+        var crop_name := "Бананы" if plot["kind"] == "banana" else "Урожай"
+        plot["planted"] = false
+        plot["ripe"] = false
+        plot["growth"] = 0.0
+        plot["watered"] = false
+        plot["kind"] = ""
+        if is_instance_valid(plot["water_outline"]):
+            plot["water_outline"].visible = false
+        if is_instance_valid(plot["plant"]):
+            plot["plant"].queue_free()
+        plot["plant"] = null
+        coins += reward
+        _say("%s собраны! +%d монет." % [crop_name, reward])
+    else:
+        _say("Растение ещё растёт. Не забывай поливать!")
+
+func _open_shop() -> void:
+    _say("Магазин скоро откроется! Здесь появятся семена и улучшения.")
+
+
+func _water_nearest() -> void:
+    var plot := _nearest_plot()
+    if plot.is_empty() or not plot["planted"]:
+        _say("Рядом нет посаженного растения.")
+        return
+    plot["watered"] = true
+    if is_instance_valid(plot["water_outline"]):
+        plot["water_outline"].visible = true
+    plot["growth"] = minf(plot["growth"] + 8.0, GROW_SECONDS)
+    if plot["growth"] >= GROW_SECONDS and not plot["ripe"]:
+        plot["ripe"] = true
+        _set_plant_look(plot, true)
+        _say("Ура! Фрукты созрели.")
+    else:
+        _say("Полито! Растение стало расти быстрее.")
+
+func _nearest_plot() -> Dictionary:
+    var best: Dictionary = {}
+    var best_dist := 3.4
+    for plot in plots:
+        var d: float = player.global_position.distance_to(plot["root"].global_position)
+        if d < best_dist:
+            best_dist = d
+            best = plot
+    return best
+
+func _spawn_plant(plot: Dictionary) -> void:
+    var root := Node3D.new()
+    plot["root"].add_child(root)
+    plot["plant"] = root
+
+    if plot["kind"] == "banana":
+        # Banana tree: sturdy trunk, broad tropical leaves and a yellow bunch.
+        var trunk := _box(root, Vector3(0, 0.95, 0), Vector3(0.32, 1.9, 0.32), Color(0.48, 0.34, 0.18), false, "BananaTrunk")
+        for i in range(7):
+            var angle := TAU * float(i) / 7.0
+            var leaf := MeshInstance3D.new()
+            var leaf_mesh := SphereMesh.new()
+            leaf_mesh.radius = 0.75
+            leaf_mesh.height = 0.18
+            leaf.mesh = leaf_mesh
+            leaf.position = Vector3(cos(angle) * 0.62, 1.95 + (0.12 if i % 2 == 0 else 0.0), sin(angle) * 0.62)
+            leaf.scale = Vector3(1.0, 0.7, 0.34)
+            leaf.rotation.y = -angle
+            leaf.material_override = _mat(Color(0.12, 0.48, 0.18))
+            leaf.name = "BananaLeaf"
+            root.add_child(leaf)
+        for i in range(5):
+            var banana := MeshInstance3D.new()
+            var banana_mesh := CapsuleMesh.new()
+            banana_mesh.radius = 0.105
+            banana_mesh.height = 0.58
+            banana.mesh = banana_mesh
+            banana.position = Vector3(0.28 + (float(i % 2) * 0.12), 1.28 - float(i) * 0.12, 0.08)
+            banana.rotation_degrees.z = -18.0 + float(i) * 7.0
+            banana.material_override = _mat(Color(0.98, 0.78, 0.12))
+            banana.name = "BananaFruit"
+            root.add_child(banana)
+    else:
+        # The original simple fruit plant remains the other 50% outcome.
+        _box(root, Vector3(0, 0.55, 0), Vector3(0.12, 1.0, 0.12), Color(0.15, 0.42, 0.12), false, "Stem")
+        for p in [Vector3(-0.35, 0.75, 0), Vector3(0.35, 0.8, 0.1), Vector3(0, 1.0, -0.25)]:
+            var leaf := MeshInstance3D.new()
+            var leaf_mesh := SphereMesh.new()
+            leaf_mesh.radius = 0.28
+            leaf_mesh.height = 0.12
+            leaf.mesh = leaf_mesh
+            leaf.position = p
+            leaf.material_override = _mat(Color(0.2, 0.58, 0.18))
+            leaf.name = "Leaf"
+            root.add_child(leaf)
+        var fruit := MeshInstance3D.new()
+        var fruit_mesh := SphereMesh.new()
+        fruit_mesh.radius = 0.22
+        fruit_mesh.height = 0.38
+        fruit.mesh = fruit_mesh
+        fruit.position = Vector3(0.25, 1.25, 0)
+        fruit.material_override = _mat(Color(0.88, 0.18, 0.12))
+        fruit.name = "Fruit"
+        root.add_child(fruit)
+
+func _set_plant_look(plot: Dictionary, ripe: bool) -> void:
+    if not is_instance_valid(plot["plant"]):
+        return
+    for child in plot["plant"].get_children():
+        if child is MeshInstance3D and child.name == "Fruit":
+            child.material_override = _mat(Color(1.0, 0.22, 0.08) if ripe else Color(0.88, 0.18, 0.12))
+
+func _update_hud() -> void:
+    if hud_label:
+        var planted := 0
+        var ready := 0
+        for p in plots:
+            if p["planted"]: planted += 1
+            if p["ripe"]: ready += 1
+        hud_label.text = "🌱 Семена: %d / 50\n🪙 Монеты: %d\n🌳 Растёт: %d   🍎 Готово: %d" % [seeds, coins, planted - ready, ready]
+
+func _say(text: String) -> void:
+    if message_label:
+        message_label.text = text
+
+func _box(parent: Node, pos: Vector3, size: Vector3, color: Color, collision := false, node_name := "Box") -> MeshInstance3D:
+    var mesh_instance := MeshInstance3D.new()
+    var box := BoxMesh.new()
+    box.size = size
+    mesh_instance.mesh = box
+    mesh_instance.position = pos
+    mesh_instance.material_override = _mat(color)
+    mesh_instance.name = node_name
+    parent.add_child(mesh_instance)
+    if collision:
+        var body := StaticBody3D.new()
+        body.position = pos
+        parent.add_child(body)
+        var shape := CollisionShape3D.new()
+        var box_shape := BoxShape3D.new()
+        box_shape.size = size
+        shape.shape = box_shape
+        body.add_child(shape)
+        mesh_instance.position = Vector3.ZERO
+        body.add_child(mesh_instance)
+    return mesh_instance
+
+func _mat(color: Color) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = 0.9
+    return material
