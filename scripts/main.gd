@@ -103,6 +103,8 @@ var shop_seed_panel: VBoxContainer
 var shop_upgrade_panel: VBoxContainer
 var shop_upgrade_label: Label
 var extra_bed_tier := 0
+var growth_speed_tier := 0
+var growth_speed_multiplier := 1.0
 var plant_index: Dictionary = {}
 var crop_rng := RandomNumberGenerator.new()
 var recent_rolls: Array[String] = []
@@ -124,7 +126,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
     for plot in plots:
         if plot["planted"] and not plot["ripe"]:
-            plot["growth"] = minf(plot["growth"] + delta, GROW_SECONDS)
+            plot["growth"] = minf(plot["growth"] + delta * growth_speed_multiplier, GROW_SECONDS)
             if plot["growth"] >= GROW_SECONDS:
                 plot["ripe"] = true
                 _set_plant_look(plot, true)
@@ -447,6 +449,11 @@ func _make_ui() -> void:
     beds_button.custom_minimum_size = Vector2(0, 52)
     beds_button.pressed.connect(_buy_bed_upgrade)
     shop_upgrade_panel.add_child(beds_button)
+    var growth_button := Button.new()
+    growth_button.text = "Улучшить скорость созревания"
+    growth_button.custom_minimum_size = Vector2(0, 52)
+    growth_button.pressed.connect(_buy_growth_upgrade)
+    shop_upgrade_panel.add_child(growth_button)
     shop_upgrade_panel.hide()
 
     var shop_close_button := Button.new()
@@ -578,21 +585,20 @@ func _interact() -> void:
             plot["kind"] = "starfruit"
         else:
             plot["kind"] = "peas"
-        var mutation_roll := crop_rng.randf_range(0.0, 100.0)
-        if mutation_roll < 35.0:
-            plot["mutation"] = "gold"
-        elif mutation_roll < 45.0:
-            plot["mutation"] = "diamond"
-        elif mutation_roll < 65.0:
-            plot["mutation"] = "big"
-        elif mutation_roll < 70.0:
-            plot["mutation"] = "rainbow"
-        elif mutation_roll < 71.0:
-            plot["mutation"] = "colossal"
-        else:
-            plot["mutation"] = ""
-        var rolled_crop := _crop_info(str(plot["kind"]), str(plot["mutation"]))
-        recent_rolls.append("%s (мутация: %s, число: %.2f)" % [str(rolled_crop["name"]), str(rolled_crop["mutation_name"]), roll])
+        var mutations: Array[String] = []
+        if crop_rng.randf_range(0.0, 100.0) < 35.0:
+            mutations.append("gold")
+        if crop_rng.randf_range(0.0, 100.0) < 10.0:
+            mutations.append("diamond")
+        if crop_rng.randf_range(0.0, 100.0) < 20.0:
+            mutations.append("big")
+        if crop_rng.randf_range(0.0, 100.0) < 5.0:
+            mutations.append("rainbow")
+        if crop_rng.randf_range(0.0, 100.0) < 1.0:
+            mutations.append("colossal")
+        plot["mutation"] = mutations
+        var rolled_crop := _crop_info(str(plot["kind"]), mutations)
+        recent_rolls.append("%s (мутации: %s, число: %.2f)" % [str(rolled_crop["name"]), str(rolled_crop["mutation_name"]), roll])
         if recent_rolls.size() > 20:
             recent_rolls.pop_front()
         if is_instance_valid(plot["water_outline"]):
@@ -600,7 +606,7 @@ func _interact() -> void:
         _spawn_plant(plot)
         _say("Семя посажено! Поливай его и подожди немного.")
     elif plot["ripe"]:
-        var crop_data := _crop_info(str(plot["kind"]), str(plot.get("mutation", "")))
+        var crop_data := _crop_info(str(plot["kind"]), plot.get("mutation", []))
         var reward: int = int(crop_data["price"])
         var crop_name: String = str(crop_data["name"])
         plant_index[crop_name] = int(plant_index.get(crop_name, 0)) + 1
@@ -629,10 +635,19 @@ func _show_shop_tab(show_seeds: bool) -> void:
 func _update_shop_labels() -> void:
     shop_balance_label.text = "Твой баланс: %d монет    Семян: %d" % [coins, seeds]
     var prices := [100, 200, 350, 550]
+    var bed_status := ""
     if extra_bed_tier >= prices.size():
-        shop_upgrade_label.text = "Все дополнительные грядки уже открыты!\nВсего грядок: %d" % plots.size()
+        bed_status = "Все дополнительные грядки уже открыты!\nВсего грядок: %d" % plots.size()
     else:
-        shop_upgrade_label.text = "Открой ещё 4 грядки, чтобы выращивать больше растений.\nВсего грядок сейчас: %d\nСледующая покупка: %d монет." % [plots.size(), prices[extra_bed_tier]]
+        bed_status = "Грядки: %d\nСледующие 4 грядки: %d монет." % [plots.size(), prices[extra_bed_tier]]
+    var growth_prices := [150, 300, 500, 800]
+    var growth_status := ""
+    if growth_speed_tier >= growth_prices.size():
+        growth_status = "Скорость созревания максимальная: ×%.2f" % growth_speed_multiplier
+    else:
+        var next_multiplier: float = [1.25, 1.5, 1.75, 2.0][growth_speed_tier]
+        growth_status = "Скорость созревания: ×%.2f\nСледующее улучшение: ×%.2f за %d монет." % [growth_speed_multiplier, next_multiplier, growth_prices[growth_speed_tier]]
+    shop_upgrade_label.text = bed_status + "\n\nУСКОРЕНИЕ РОСТА\n" + growth_status
 
 
 func _buy_bed_upgrade() -> void:
@@ -660,6 +675,23 @@ func _open_shop() -> void:
     _update_shop_labels()
     _show_shop_tab(true)
     shop_dialog.popup_centered()
+
+func _buy_growth_upgrade() -> void:
+    var prices := [150, 300, 500, 800]
+    var multipliers := [1.25, 1.5, 1.75, 2.0]
+    if growth_speed_tier >= prices.size():
+        _say("Скорость созревания уже максимальная!")
+        return
+    var price: int = prices[growth_speed_tier]
+    if coins < price:
+        _say("Не хватает монет! Нужно: %d, у тебя: %d." % [price, coins])
+        return
+    coins -= price
+    growth_speed_tier += 1
+    growth_speed_multiplier = multipliers[growth_speed_tier - 1]
+    _update_shop_labels()
+    _update_hud()
+    _say("Рост ускорен! Теперь растения растут в %.2f раза быстрее." % growth_speed_multiplier)
 
 func _buy_seed_pack(amount: int, price: int) -> void:
     if coins < price:
@@ -780,7 +812,7 @@ func _spawn_plant(plot: Dictionary) -> void:
     _apply_crop_mutation(plot, root)
 
 
-func _crop_info(kind: String, mutation: String = "") -> Dictionary:
+func _crop_info(kind: String, mutation: Variant = []) -> Dictionary:
     var crops := {
         "regular": {"name": "Клубника", "price": 5},
         "banana": {"name": "Банан", "price": 10},
@@ -799,55 +831,85 @@ func _crop_info(kind: String, mutation: String = "") -> Dictionary:
     }
     var result: Dictionary = crops.get(kind, {"name": "Неизвестный фрукт", "price": 1}).duplicate()
     var mutation_data := {
-        "": {"name": "", "multiplier": 1.0},
         "gold": {"name": "Золотой", "multiplier": 1.25},
         "diamond": {"name": "Алмазный", "multiplier": 2.0},
         "big": {"name": "Большой", "multiplier": 1.5},
         "rainbow": {"name": "Радужный", "multiplier": 5.0},
         "colossal": {"name": "Колоссальный", "multiplier": 10.0}
     }
-    var mutation_info: Dictionary = mutation_data.get(mutation, mutation_data[""])
-    result["mutation_name"] = str(mutation_info["name"])
-    result["price"] = int(round(float(result["price"]) * float(mutation_info["multiplier"])))
-    if mutation != "":
-        result["name"] = "%s %s" % [str(mutation_info["name"]), str(result["name"]).to_lower()]
+    var mutation_list: Array = []
+    if mutation is Array:
+        mutation_list = mutation
+    elif str(mutation) != "":
+        mutation_list = [str(mutation)]
+    var mutation_names: Array[String] = []
+    var total_multiplier := 1.0
+    for mutation_id in mutation_list:
+        var mutation_info: Dictionary = mutation_data.get(str(mutation_id), {})
+        if not mutation_info.is_empty():
+            mutation_names.append(str(mutation_info["name"]))
+            total_multiplier *= float(mutation_info["multiplier"])
+    result["mutation_name"] = ", ".join(mutation_names) if not mutation_names.is_empty() else "нет"
+    result["price"] = int(round(float(result["price"]) * total_multiplier))
+    if not mutation_names.is_empty():
+        result["name"] = "%s %s" % [" + ".join(mutation_names), str(result["name"]).to_lower()]
     return result
 
 
 func _apply_crop_mutation(plot: Dictionary, plant_root: Node3D) -> void:
-    var mutation := str(plot.get("mutation", ""))
-    if mutation == "":
+    var mutation_value: Variant = plot.get("mutation", [])
+    var mutations: Array = mutation_value if mutation_value is Array else ([str(mutation_value)] if str(mutation_value) != "" else [])
+    if mutations.is_empty():
         return
 
+    var crop_data := _crop_info(str(plot["kind"]), mutations)
     var mutation_label := Label3D.new()
     mutation_label.name = "MutationLabel"
-    mutation_label.text = str(_crop_info(str(plot["kind"]), mutation)["mutation_name"])
+    mutation_label.text = str(crop_data["mutation_name"])
     mutation_label.position = Vector3(0, 2.55, 0)
-    mutation_label.font_size = 30
+    mutation_label.font_size = 24
     mutation_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
     mutation_label.modulate = Color(1.0, 0.88, 0.24)
     plant_root.add_child(mutation_label)
 
-    var rainbow_material := ShaderMaterial.new()
-    if mutation == "rainbow":
-        var rainbow_shader := Shader.new()
-        rainbow_shader.code = "shader_type spatial;\nvoid fragment() {\n float h = fract(TIME * 0.35 + UV.x * 0.45 + UV.y * 0.2);\n vec3 p = abs(fract(h + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0);\n ALBEDO = clamp(p - 1.0, 0.0, 1.0);\n EMISSION = ALBEDO * 0.22;\n ROUGHNESS = 0.28;\n}"
-        rainbow_material.shader = rainbow_shader
-
     var fruit_nodes: Array[MeshInstance3D] = []
     _find_mutation_fruits(plant_root, fruit_nodes)
+    var has_gold: bool = mutations.has("gold")
+    var has_diamond: bool = mutations.has("diamond")
+    var has_rainbow: bool = mutations.has("rainbow")
+    var size_multiplier := 1.0
+    if mutations.has("big"):
+        size_multiplier *= 1.5
+    if mutations.has("colossal"):
+        size_multiplier *= 10.0
+
+    if has_rainbow:
+        var rainbow_shader := Shader.new()
+        rainbow_shader.code = "shader_type spatial;\nvoid fragment() {\n float h = fract(TIME * 0.35 + UV.x * 0.45 + UV.y * 0.2);\n vec3 p = abs(fract(h + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0);\n ALBEDO = clamp(p - 1.0, 0.0, 1.0);\n EMISSION = ALBEDO * 0.22;\n ROUGHNESS = 0.28;\n}"
+        var rainbow_material := ShaderMaterial.new()
+        rainbow_material.shader = rainbow_shader
+        for fruit in fruit_nodes:
+            fruit.material_override = rainbow_material
+    elif has_gold or has_diamond:
+        var combined_material := StandardMaterial3D.new()
+        if has_gold and has_diamond:
+            combined_material.albedo_color = Color(0.35, 0.78, 0.88)
+            combined_material.metallic = 0.8
+            combined_material.emission_enabled = true
+            combined_material.emission = Color(0.95, 0.62, 0.12)
+            combined_material.emission_energy_multiplier = 0.45
+        elif has_gold:
+            combined_material.albedo_color = Color(1.0, 0.68, 0.06)
+            combined_material.metallic = 0.65
+        else:
+            combined_material.albedo_color = Color(0.25, 0.88, 1.0)
+            combined_material.metallic = 0.45
+            combined_material.roughness = 0.12
+        for fruit in fruit_nodes:
+            fruit.material_override = combined_material
+
     for fruit in fruit_nodes:
-        match mutation:
-            "gold":
-                fruit.material_override = _mat(Color(1.0, 0.68, 0.06))
-            "diamond":
-                fruit.material_override = _mat(Color(0.25, 0.88, 1.0))
-            "rainbow":
-                fruit.material_override = rainbow_material
-        if mutation == "big":
-            fruit.scale *= 1.5
-        elif mutation == "colossal":
-            fruit.scale *= 10.0
+        fruit.scale *= size_multiplier
 
 
 func _find_mutation_fruits(node: Node, found: Array[MeshInstance3D]) -> void:
