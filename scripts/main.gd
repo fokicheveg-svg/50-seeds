@@ -507,7 +507,7 @@ func _spawn_plant(plot: Dictionary) -> void:
 func _set_plant_look(plot: Dictionary, ripe: bool) -> void:
     if not is_instance_valid(plot["plant"]):
         return
-    var ripe_label := plot["plant"].get_node_or_null("RipeLabel")
+    var ripe_label: Label3D = plot["plant"].get_node_or_null("RipeLabel") as Label3D
     if ripe:
         if ripe_label == null:
             ripe_label = Label3D.new()
