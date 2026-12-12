@@ -348,7 +348,7 @@ func _make_ui() -> void:
     shop_dialog.add_child(shop_contents)
 
     var shop_description := Label.new()
-    shop_description.text = "Обычные семена — результат случайный!\\nПри посадке может вырасти клубника, банан или драконий фрукт."
+    shop_description.text = "Универсальные семена — результат случайный!\\nВсего 13 видов фруктов. Чем реже фрукт, тем дороже его продажа."
     shop_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     shop_contents.add_child(shop_description)
 
@@ -467,20 +467,41 @@ func _interact() -> void:
         plot["planted"] = true
         plot["growth"] = 0.0
         plot["watered"] = false
-        var roll := randf()
-        if roll < 0.35:
-            plot["kind"] = "banana"
-        elif roll < 0.50:
-            plot["kind"] = "dragon"
-        else:
+        var roll := randf() * 100.0
+        if roll < 30.0:
             plot["kind"] = "regular"
+        elif roll < 50.0:
+            plot["kind"] = "banana"
+        elif roll < 60.0:
+            plot["kind"] = "dragon"
+        elif roll < 72.0:
+            plot["kind"] = "apple"
+        elif roll < 80.0:
+            plot["kind"] = "orange"
+        elif roll < 86.0:
+            plot["kind"] = "grapes"
+        elif roll < 90.0:
+            plot["kind"] = "watermelon"
+        elif roll < 93.0:
+            plot["kind"] = "pineapple"
+        elif roll < 95.0:
+            plot["kind"] = "kiwi"
+        elif roll < 96.5:
+            plot["kind"] = "mango"
+        elif roll < 97.5:
+            plot["kind"] = "peach"
+        elif roll < 98.5:
+            plot["kind"] = "cherry"
+        else:
+            plot["kind"] = "starfruit"
         if is_instance_valid(plot["water_outline"]):
             plot["water_outline"].visible = false
         _spawn_plant(plot)
         _say("Семя посажено! Поливай его и подожди немного.")
     elif plot["ripe"]:
-        var reward := 10 if plot["kind"] == "banana" else (12 if plot["kind"] == "dragon" else 5)
-        var crop_name := "Бананы" if plot["kind"] == "banana" else ("Драконий фрукт" if plot["kind"] == "dragon" else "Обычный урожай")
+        var crop_data := _crop_info(str(plot["kind"]))
+        var reward: int = int(crop_data["price"])
+        var crop_name: String = str(crop_data["name"])
         plant_index[crop_name] = int(plant_index.get(crop_name, 0)) + 1
         plot["planted"] = false
         plot["ripe"] = false
@@ -608,27 +629,120 @@ func _spawn_plant(plot: Dictionary) -> void:
             scale_leaf.name = "DragonScale"
             root.add_child(scale_leaf)
     else:
-        # The original simple fruit plant remains the 50% outcome.
-        _box(root, Vector3(0, 0.55, 0), Vector3(0.12, 1.0, 0.12), Color(0.15, 0.42, 0.12), false, "Stem")
-        for p in [Vector3(-0.35, 0.75, 0), Vector3(0.35, 0.8, 0.1), Vector3(0, 1.0, -0.25)]:
-            var leaf := MeshInstance3D.new()
-            var leaf_mesh := SphereMesh.new()
-            leaf_mesh.radius = 0.28
-            leaf_mesh.height = 0.12
-            leaf.mesh = leaf_mesh
-            leaf.position = p
-            leaf.material_override = _mat(Color(0.2, 0.58, 0.18))
-            leaf.name = "Leaf"
-            root.add_child(leaf)
+        _spawn_new_crop_visual(root, str(plot["kind"]))
+
+func _crop_info(kind: String) -> Dictionary:
+    var crops := {
+        "regular": {"name": "Клубника", "price": 5},
+        "banana": {"name": "Банан", "price": 10},
+        "dragon": {"name": "Драконий фрукт", "price": 25},
+        "apple": {"name": "Яблоко", "price": 8},
+        "orange": {"name": "Апельсин", "price": 12},
+        "grapes": {"name": "Виноград", "price": 16},
+        "watermelon": {"name": "Арбуз", "price": 20},
+        "pineapple": {"name": "Ананас", "price": 30},
+        "kiwi": {"name": "Киви", "price": 35},
+        "mango": {"name": "Манго", "price": 45},
+        "peach": {"name": "Персик", "price": 50},
+        "cherry": {"name": "Вишня", "price": 60},
+        "starfruit": {"name": "Карамбола", "price": 80}
+    }
+    return crops.get(kind, {"name": "Неизвестный фрукт", "price": 1})
+
+
+func _spawn_new_crop_visual(root: Node3D, kind: String) -> void:
+    _box(root, Vector3(0, 0.55, 0), Vector3(0.12, 1.0, 0.12), Color(0.15, 0.42, 0.12), false, "Stem")
+    for p in [Vector3(-0.35, 0.75, 0), Vector3(0.35, 0.8, 0.1), Vector3(0, 1.0, -0.25)]:
+        var leaf := MeshInstance3D.new()
+        var leaf_mesh := SphereMesh.new()
+        leaf_mesh.radius = 0.28
+        leaf_mesh.height = 0.12
+        leaf.mesh = leaf_mesh
+        leaf.position = p
+        leaf.material_override = _mat(Color(0.2, 0.58, 0.18))
+        leaf.name = "Leaf"
+        root.add_child(leaf)
+
+    var fruit_color := Color(0.88, 0.18, 0.12)
+    var fruit_radius := 0.25
+    var fruit_height := 0.42
+    var fruit_scale := Vector3.ONE
+    match kind:
+        "apple":
+            fruit_color = Color(0.88, 0.08, 0.06)
+            fruit_scale = Vector3(1.0, 0.95, 1.0)
+        "orange":
+            fruit_color = Color(1.0, 0.48, 0.04)
+            fruit_radius = 0.27
+        "grapes":
+            fruit_color = Color(0.38, 0.12, 0.62)
+            fruit_radius = 0.15
+            fruit_height = 0.24
+        "watermelon":
+            fruit_color = Color(0.12, 0.58, 0.20)
+            fruit_radius = 0.34
+            fruit_height = 0.48
+            fruit_scale = Vector3(1.2, 0.82, 1.0)
+        "pineapple":
+            fruit_color = Color(0.95, 0.66, 0.08)
+            fruit_radius = 0.27
+            fruit_height = 0.62
+            fruit_scale = Vector3(0.85, 1.3, 0.85)
+        "kiwi":
+            fruit_color = Color(0.48, 0.30, 0.13)
+            fruit_radius = 0.25
+        "mango":
+            fruit_color = Color(1.0, 0.58, 0.08)
+            fruit_radius = 0.27
+            fruit_scale = Vector3(0.8, 1.25, 0.8)
+        "peach":
+            fruit_color = Color(1.0, 0.48, 0.42)
+            fruit_radius = 0.27
+        "cherry":
+            fruit_color = Color(0.68, 0.02, 0.08)
+            fruit_radius = 0.17
+            fruit_height = 0.28
+        "starfruit":
+            fruit_color = Color(1.0, 0.82, 0.08)
+            fruit_radius = 0.23
+            fruit_height = 0.65
+            fruit_scale = Vector3(0.7, 1.4, 0.7)
+
+    if kind == "grapes" or kind == "cherry":
+        for i in range(5 if kind == "grapes" else 2):
+            var berry := MeshInstance3D.new()
+            var berry_mesh := SphereMesh.new()
+            berry_mesh.radius = fruit_radius
+            berry_mesh.height = fruit_height
+            berry.mesh = berry_mesh
+            berry.position = Vector3((float(i % 2) - 0.5) * 0.24, 1.18 - float(i) * 0.13, 0.08)
+            berry.material_override = _mat(fruit_color)
+            berry.name = "Fruit"
+            root.add_child(berry)
+    else:
         var fruit := MeshInstance3D.new()
         var fruit_mesh := SphereMesh.new()
-        fruit_mesh.radius = 0.22
-        fruit_mesh.height = 0.38
+        fruit_mesh.radius = fruit_radius
+        fruit_mesh.height = fruit_height
         fruit.mesh = fruit_mesh
         fruit.position = Vector3(0.25, 1.25, 0)
-        fruit.material_override = _mat(Color(0.88, 0.18, 0.12))
+        fruit.scale = fruit_scale
+        fruit.material_override = _mat(fruit_color)
         fruit.name = "Fruit"
         root.add_child(fruit)
+
+    if kind == "pineapple" or kind == "starfruit":
+        for i in range(5):
+            var crown_leaf := MeshInstance3D.new()
+            var crown_mesh := SphereMesh.new()
+            crown_mesh.radius = 0.18
+            crown_mesh.height = 0.55
+            crown_leaf.mesh = crown_mesh
+            crown_leaf.position = Vector3(0.25 + cos(TAU * float(i) / 5.0) * 0.16, 1.85, sin(TAU * float(i) / 5.0) * 0.16)
+            crown_leaf.scale = Vector3(0.45, 1.0, 0.45)
+            crown_leaf.material_override = _mat(Color(0.12, 0.48, 0.16))
+            root.add_child(crown_leaf)
+
 
 func _set_plant_look(plot: Dictionary, ripe: bool) -> void:
     if not is_instance_valid(plot["plant"]):
