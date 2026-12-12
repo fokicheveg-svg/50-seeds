@@ -6,22 +6,31 @@ class GardenVirtualJoystick extends Control:
     var knob_position := Vector2.ZERO
     var active := false
     var active_finger := -1
-    var radius := 66.0
-    var knob_radius := 27.0
+    var radius := 82.0
+    var knob_radius := 35.0
+    var deadzone := 0.12
 
     func _ready() -> void:
-        custom_minimum_size = Vector2(160, 160)
+        custom_minimum_size = Vector2(210, 210)
+        size = Vector2(210, 210)
         mouse_filter = Control.MOUSE_FILTER_STOP
         z_index = 20
         queue_redraw()
 
     func _draw() -> void:
         var center := size * 0.5
-        draw_circle(center, radius, Color(0.08, 0.10, 0.12, 0.38))
-        draw_arc(center, radius, 0.0, TAU, 64, Color(1, 1, 1, 0.65), 3.0)
+        # A larger, layered base makes the movement area easier to see.
+        draw_circle(center, radius + 9.0, Color(0.02, 0.04, 0.06, 0.22))
+        draw_circle(center, radius, Color(0.08, 0.10, 0.12, 0.52))
+        draw_arc(center, radius, 0.0, TAU, 72, Color(1, 1, 1, 0.72), 3.0)
+        draw_arc(center, radius * 0.58, 0.0, TAU, 56, Color(1, 1, 1, 0.16), 2.0)
+        draw_line(center + Vector2(-radius * 0.42, 0), center + Vector2(radius * 0.42, 0), Color(1, 1, 1, 0.13), 2.0)
+        draw_line(center + Vector2(0, -radius * 0.42), center + Vector2(0, radius * 0.42), Color(1, 1, 1, 0.13), 2.0)
         var knob := center + knob_position * radius
-        draw_circle(knob, knob_radius, Color(0.82, 0.88, 0.95, 0.88))
-        draw_arc(knob, knob_radius, 0.0, TAU, 48, Color(1, 1, 1, 0.95), 2.0)
+        draw_circle(knob + Vector2(0, 4), knob_radius, Color(0, 0, 0, 0.22))
+        draw_circle(knob, knob_radius, Color(0.82, 0.91, 1.0, 0.96))
+        draw_arc(knob, knob_radius, 0.0, TAU, 56, Color(1, 1, 1, 1.0), 3.0)
+        draw_circle(knob, 7.0, Color(0.28, 0.42, 0.56, 0.65))
 
     func _gui_input(event: InputEvent) -> void:
         if event is InputEventScreenTouch:
@@ -39,8 +48,11 @@ class GardenVirtualJoystick extends Control:
                 _update_stick(event.position)
                 accept_event()
         elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-            active = event.pressed
-            if active:
+            if event.pressed:
+                if active:
+                    return
+                active = true
+                active_finger = -1
                 _update_stick(event.position)
             else:
                 _release_stick()
@@ -58,10 +70,15 @@ class GardenVirtualJoystick extends Control:
 
     func _update_stick(local_position: Vector2) -> void:
         var offset := local_position - size * 0.5
-        knob_position = offset / radius
-        if knob_position.length() > 1.0:
-            knob_position = knob_position.normalized()
-        moved.emit(Vector2(knob_position.x, -knob_position.y))
+        var raw_offset := offset / radius
+        knob_position = raw_offset.limit_length(1.0)
+        var strength := knob_position.length()
+        var output := Vector2.ZERO
+        if strength > deadzone:
+            var scaled_strength := (strength - deadzone) / (1.0 - deadzone)
+            output = knob_position.normalized() * scaled_strength
+        # Up on screen means forward in the garden.
+        moved.emit(Vector2(output.x, -output.y))
         queue_redraw()
 
 
@@ -512,7 +529,7 @@ func _make_ui() -> void:
     # by swiping on the open right half of the screen.
     var joystick := GardenVirtualJoystick.new()
     joystick.name = "GardenVirtualJoystick"
-    joystick.position = Vector2(20, -190)
+    joystick.position = Vector2(16, -226)
     joystick.anchor_top = 1
     joystick.anchor_bottom = 1
     joystick.moved.connect(func(direction: Vector2): move_input = direction)
