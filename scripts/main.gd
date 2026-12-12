@@ -78,7 +78,8 @@ var camera_pivot: Node3D
 var camera: Camera3D
 var hud_label: Label
 var message_label: Label
-var index_dialog: AcceptDialog
+var index_dialog: Window
+var index_text: Label
 var shop_dialog: Window
 var shop_balance_label: Label
 var shop_seed_panel: VBoxContainer
@@ -336,9 +337,25 @@ func _make_ui() -> void:
     panel.custom_minimum_size = Vector2(270, 76)
     layer.add_child(panel)
 
-    index_dialog = AcceptDialog.new()
+    index_dialog = Window.new()
     index_dialog.title = "Индекс растений"
+    index_dialog.size = Vector2i(430, 500)
+    index_dialog.min_size = Vector2i(360, 320)
+    index_dialog.transient = true
+    index_dialog.exclusive = true
     layer.add_child(index_dialog)
+
+    var index_scroll := ScrollContainer.new()
+    index_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    index_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    index_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+    index_dialog.add_child(index_scroll)
+
+    index_text = Label.new()
+    index_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    index_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    index_text.custom_minimum_size = Vector2(380, 0)
+    index_scroll.add_child(index_text)
 
     # Seed shop: one universal seed type, with random crops after planting.
     shop_dialog = Window.new()
@@ -502,32 +519,35 @@ func _interact() -> void:
         plot["growth"] = 0.0
         plot["watered"] = false
         var roll := crop_rng.randf_range(0.0, 100.0)
-        if roll < 30.0:
+        # Старые шансы уменьшены пропорционально до 93%, горох занимает 7%.
+        if roll < 27.9:
             plot["kind"] = "regular"
-        elif roll < 50.0:
+        elif roll < 46.5:
             plot["kind"] = "banana"
-        elif roll < 60.0:
+        elif roll < 55.8:
             plot["kind"] = "dragon"
-        elif roll < 72.0:
+        elif roll < 66.96:
             plot["kind"] = "apple"
-        elif roll < 80.0:
+        elif roll < 74.4:
             plot["kind"] = "orange"
-        elif roll < 86.0:
+        elif roll < 79.98:
             plot["kind"] = "grapes"
-        elif roll < 90.0:
+        elif roll < 83.7:
             plot["kind"] = "watermelon"
-        elif roll < 93.0:
+        elif roll < 86.49:
             plot["kind"] = "pineapple"
-        elif roll < 95.0:
+        elif roll < 88.35:
             plot["kind"] = "kiwi"
-        elif roll < 96.5:
+        elif roll < 89.745:
             plot["kind"] = "mango"
-        elif roll < 97.5:
+        elif roll < 90.675:
             plot["kind"] = "peach"
-        elif roll < 98.5:
+        elif roll < 91.605:
             plot["kind"] = "cherry"
-        else:
+        elif roll < 93.0:
             plot["kind"] = "starfruit"
+        else:
+            plot["kind"] = "peas"
         var rolled_crop := _crop_info(str(plot["kind"]))
         recent_rolls.append("%s (число: %.2f)" % [str(rolled_crop["name"]), roll])
         if recent_rolls.size() > 20:
@@ -621,7 +641,7 @@ func _open_plant_index() -> void:
     else:
         for i in range(recent_rolls.size() - 1, -1, -1):
             lines.append("%d. %s" % [recent_rolls.size() - i, recent_rolls[i]])
-    index_dialog.dialog_text = "\n".join(lines)
+    index_text.text = "\n".join(lines)
     index_dialog.popup_centered()
 
 
@@ -727,7 +747,8 @@ func _crop_info(kind: String) -> Dictionary:
         "mango": {"name": "Манго", "price": 45},
         "peach": {"name": "Персик", "price": 50},
         "cherry": {"name": "Вишня", "price": 60},
-        "starfruit": {"name": "Карамбола", "price": 80}
+        "starfruit": {"name": "Карамбола", "price": 80},
+        "peas": {"name": "Горох", "price": 19}
     }
     return crops.get(kind, {"name": "Неизвестный фрукт", "price": 1})
 
@@ -749,6 +770,8 @@ func _spawn_new_crop_visual(root: Node3D, kind: String) -> void:
             _make_cherry_tree(root)
         "starfruit":
             _make_starfruit_plant(root)
+        "peas":
+            _make_pea_plant(root)
         _:
             _make_small_fruit_tree(root, "apple")
 
@@ -848,6 +871,25 @@ func _make_cherry_tree(root: Node3D) -> void:
         var x := -0.28 + float(i % 2) * 0.42
         var z := -0.10 + float(i / 2) * 0.22
         _make_round_fruit(root, "Cherry", Vector3(x, 1.30 - float(i % 2) * 0.12, z), Color(0.72, 0.015, 0.06), 0.14, Vector3.ONE)
+
+
+func _make_pea_plant(root: Node3D) -> void:
+    # Невысокий куст гороха с зелёными стручками.
+    _box(root, Vector3(0, 0.48, 0), Vector3(0.12, 0.95, 0.12), Color(0.16, 0.42, 0.12), false, "PeaStem")
+    for i in range(5):
+        var angle := TAU * float(i) / 5.0
+        _make_leaf(root, Vector3(cos(angle) * 0.38, 0.72 + float(i % 2) * 0.12, sin(angle) * 0.38), Color(0.12, 0.58, 0.18), Vector3(0.85, 0.48, 0.65))
+    for i in range(3):
+        var pod := MeshInstance3D.new()
+        var pod_mesh := CapsuleMesh.new()
+        pod_mesh.radius = 0.075
+        pod_mesh.height = 0.48
+        pod.mesh = pod_mesh
+        pod.position = Vector3(-0.25 + float(i) * 0.25, 0.62 + float(i % 2) * 0.18, 0.18)
+        pod.rotation.z = -0.75
+        pod.material_override = _mat(Color(0.22, 0.72, 0.16))
+        pod.name = "PeaPod"
+        root.add_child(pod)
 
 
 func _make_starfruit_plant(root: Node3D) -> void:
