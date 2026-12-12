@@ -79,6 +79,8 @@ var camera: Camera3D
 var hud_label: Label
 var message_label: Label
 var index_dialog: AcceptDialog
+var shop_dialog: Window
+var shop_balance_label: Label
 var plant_index: Dictionary = {}
 var interact_button: Button
 var water_button: Button
@@ -331,6 +333,46 @@ func _make_ui() -> void:
     index_dialog.title = "Индекс растений"
     layer.add_child(index_dialog)
 
+    # Seed shop: one universal seed type, with random crops after planting.
+    shop_dialog = Window.new()
+    shop_dialog.title = "Магазин семян"
+    shop_dialog.size = Vector2i(420, 300)
+    shop_dialog.min_size = Vector2i(360, 270)
+    shop_dialog.transient = true
+    shop_dialog.exclusive = true
+    layer.add_child(shop_dialog)
+
+    var shop_contents := VBoxContainer.new()
+    shop_contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    shop_contents.add_theme_constant_override("separation", 12)
+    shop_dialog.add_child(shop_contents)
+
+    var shop_description := Label.new()
+    shop_description.text = "Обычные семена — результат случайный!\\nПри посадке может вырасти клубника, банан или драконий фрукт."
+    shop_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    shop_contents.add_child(shop_description)
+
+    shop_balance_label = Label.new()
+    shop_balance_label.add_theme_font_size_override("font_size", 20)
+    shop_contents.add_child(shop_balance_label)
+
+    var buy_one_button := Button.new()
+    buy_one_button.text = "Купить 1× семя — 5 монет"
+    buy_one_button.custom_minimum_size = Vector2(0, 48)
+    buy_one_button.pressed.connect(func(): _buy_seed_pack(1, 5))
+    shop_contents.add_child(buy_one_button)
+
+    var buy_ten_button := Button.new()
+    buy_ten_button.text = "Купить 10× семян — 45 монет"
+    buy_ten_button.custom_minimum_size = Vector2(0, 48)
+    buy_ten_button.pressed.connect(func(): _buy_seed_pack(10, 45))
+    shop_contents.add_child(buy_ten_button)
+
+    var shop_close_button := Button.new()
+    shop_close_button.text = "Закрыть"
+    shop_close_button.pressed.connect(shop_dialog.hide)
+    shop_contents.add_child(shop_close_button)
+
     var index_button := Button.new()
     index_button.text = "Индекс"
     index_button.position = Vector2(-330, 16)
@@ -456,7 +498,18 @@ func _interact() -> void:
         _say("Растение ещё растёт. Не забывай поливать!")
 
 func _open_shop() -> void:
-    _say("Магазин скоро откроется! Здесь появятся семена и улучшения.")
+    shop_balance_label.text = "Твой баланс: %d монет    Семян: %d" % [coins, seeds]
+    shop_dialog.popup_centered()
+
+func _buy_seed_pack(amount: int, price: int) -> void:
+    if coins < price:
+        _say("Не хватает монет! Нужно: %d, у тебя: %d." % [price, coins])
+        return
+    coins -= price
+    seeds += amount
+    shop_balance_label.text = "Твой баланс: %d монет    Семян: %d" % [coins, seeds]
+    _say("Куплено семян: %d×! Потрачено %d монет." % [amount, price])
+    _update_hud()
 
 func _open_plant_index() -> void:
     var lines: Array[String] = ["Растения, которые ты вырастил и собрал:"]
