@@ -81,6 +81,10 @@ var message_label: Label
 var index_dialog: AcceptDialog
 var shop_dialog: Window
 var shop_balance_label: Label
+var shop_seed_panel: VBoxContainer
+var shop_upgrade_panel: VBoxContainer
+var shop_upgrade_label: Label
+var extra_bed_tier := 0
 var plant_index: Dictionary = {}
 var interact_button: Button
 var water_button: Button
@@ -344,29 +348,56 @@ func _make_ui() -> void:
 
     var shop_contents := VBoxContainer.new()
     shop_contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    shop_contents.add_theme_constant_override("separation", 12)
+    shop_contents.add_theme_constant_override("separation", 10)
     shop_dialog.add_child(shop_contents)
 
-    var shop_description := Label.new()
-    shop_description.text = "Универсальные семена — результат случайный!\\nВсего 13 видов фруктов. Чем реже фрукт, тем дороже его продажа."
-    shop_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    shop_contents.add_child(shop_description)
+    var tabs := HBoxContainer.new()
+    tabs.add_theme_constant_override("separation", 8)
+    shop_contents.add_child(tabs)
+    var seeds_tab := Button.new()
+    seeds_tab.text = "🌱 Семена"
+    seeds_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    seeds_tab.pressed.connect(func(): _show_shop_tab(true))
+    tabs.add_child(seeds_tab)
+    var upgrades_tab := Button.new()
+    upgrades_tab.text = "🔧 Улучшения"
+    upgrades_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    upgrades_tab.pressed.connect(func(): _show_shop_tab(false))
+    tabs.add_child(upgrades_tab)
 
+    shop_seed_panel = VBoxContainer.new()
+    shop_seed_panel.add_theme_constant_override("separation", 10)
+    shop_contents.add_child(shop_seed_panel)
+    var shop_description := Label.new()
+    shop_description.text = "Универсальные семена — результат случайный!\nВсего 13 видов фруктов. Чем реже фрукт, тем дороже его продажа."
+    shop_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    shop_seed_panel.add_child(shop_description)
     shop_balance_label = Label.new()
     shop_balance_label.add_theme_font_size_override("font_size", 20)
-    shop_contents.add_child(shop_balance_label)
-
+    shop_seed_panel.add_child(shop_balance_label)
     var buy_one_button := Button.new()
     buy_one_button.text = "Купить 1× семя — 5 монет"
     buy_one_button.custom_minimum_size = Vector2(0, 48)
     buy_one_button.pressed.connect(func(): _buy_seed_pack(1, 5))
-    shop_contents.add_child(buy_one_button)
-
+    shop_seed_panel.add_child(buy_one_button)
     var buy_ten_button := Button.new()
     buy_ten_button.text = "Купить 10× семян — 45 монет"
     buy_ten_button.custom_minimum_size = Vector2(0, 48)
     buy_ten_button.pressed.connect(func(): _buy_seed_pack(10, 45))
-    shop_contents.add_child(buy_ten_button)
+    shop_seed_panel.add_child(buy_ten_button)
+
+    shop_upgrade_panel = VBoxContainer.new()
+    shop_upgrade_panel.add_theme_constant_override("separation", 10)
+    shop_contents.add_child(shop_upgrade_panel)
+    shop_upgrade_label = Label.new()
+    shop_upgrade_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    shop_upgrade_panel.add_child(shop_upgrade_label)
+    var beds_button := Button.new()
+    beds_button.text = "Купить ещё 4 грядки"
+    beds_button.custom_minimum_size = Vector2(0, 52)
+    beds_button.pressed.connect(_buy_bed_upgrade)
+    shop_upgrade_panel.add_child(beds_button)
+    shop_upgrade_panel.hide()
 
     var shop_close_button := Button.new()
     shop_close_button.text = "Закрыть"
@@ -518,8 +549,45 @@ func _interact() -> void:
     else:
         _say("Растение ещё растёт. Не забывай поливать!")
 
-func _open_shop() -> void:
+func _show_shop_tab(show_seeds: bool) -> void:
+    shop_seed_panel.visible = show_seeds
+    shop_upgrade_panel.visible = not show_seeds
+    _update_shop_labels()
+
+
+func _update_shop_labels() -> void:
     shop_balance_label.text = "Твой баланс: %d монет    Семян: %d" % [coins, seeds]
+    var prices := [100, 200, 350, 550]
+    if extra_bed_tier >= prices.size():
+        shop_upgrade_label.text = "Все дополнительные грядки уже открыты!\nВсего грядок: %d" % plots.size()
+    else:
+        shop_upgrade_label.text = "Открой ещё 4 грядки, чтобы выращивать больше растений.\nВсего грядок сейчас: %d\nСледующая покупка: %d монет." % [plots.size(), prices[extra_bed_tier]]
+
+
+func _buy_bed_upgrade() -> void:
+    var prices := [100, 200, 350, 550]
+    if extra_bed_tier >= prices.size():
+        _say("Ты уже открыл все дополнительные грядки!")
+        return
+    var price: int = prices[extra_bed_tier]
+    if coins < price:
+        _say("Не хватает монет! Нужно: %d, у тебя: %d." % [price, coins])
+        return
+    coins -= price
+    var row_z_values := [-12.0, 12.0, -16.0, 16.0]
+    var z: float = row_z_values[extra_bed_tier]
+    var xs := [-7.0, -3.5, 0.0, 3.5]
+    for x in xs:
+        _make_plot(Vector3(x, 0, z), plots.size())
+    extra_bed_tier += 1
+    _update_shop_labels()
+    _update_hud()
+    _say("Готово! В саду появилось ещё 4 грядки.")
+
+
+func _open_shop() -> void:
+    _update_shop_labels()
+    _show_shop_tab(true)
     shop_dialog.popup_centered()
 
 func _buy_seed_pack(amount: int, price: int) -> void:
@@ -528,7 +596,7 @@ func _buy_seed_pack(amount: int, price: int) -> void:
         return
     coins -= price
     seeds += amount
-    shop_balance_label.text = "Твой баланс: %d монет    Семян: %d" % [coins, seeds]
+    _update_shop_labels()
     _say("Куплено семян: %d×! Потрачено %d монет." % [amount, price])
     _update_hud()
 
