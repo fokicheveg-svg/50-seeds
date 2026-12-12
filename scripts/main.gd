@@ -102,6 +102,16 @@ var shop_balance_label: Label
 var shop_seed_panel: VBoxContainer
 var shop_upgrade_panel: VBoxContainer
 var shop_upgrade_label: Label
+var shop_cosmetic_panel: VBoxContainer
+var shop_cosmetic_balance_label: Label
+var wizard_hat_button: Button
+var palm_hoodie_button: Button
+var wizard_hat_purchased := false
+var palm_hoodie_purchased := false
+var wizard_hat_root: Node3D
+var palm_hoodie_root: Node3D
+var default_hat_brim: MeshInstance3D
+var default_hat_crown: MeshInstance3D
 var extra_bed_tier := 0
 var growth_speed_tier := 0
 var growth_speed_multiplier := 1.0
@@ -249,6 +259,8 @@ func _make_player() -> void:
     brim_mesh.bottom_radius = 0.62
     brim_mesh.height = 0.09
     hat_brim.mesh = brim_mesh
+    hat_brim.name = "DefaultHatBrim"
+    default_hat_brim = hat_brim
     hat_brim.position = Vector3(0, 1.72, 0)
     hat_brim.material_override = _mat(Color(0.82, 0.68, 0.34))
     player.add_child(hat_brim)
@@ -259,9 +271,87 @@ func _make_player() -> void:
     crown_mesh.bottom_radius = 0.34
     crown_mesh.height = 0.34
     hat_crown.mesh = crown_mesh
+    hat_crown.name = "DefaultHatCrown"
+    default_hat_crown = hat_crown
     hat_crown.position = Vector3(0, 1.91, 0)
     hat_crown.material_override = _mat(Color(0.91, 0.78, 0.45))
     player.add_child(hat_crown)
+
+    # Косметическая шляпа волшебника — изначально скрыта.
+    wizard_hat_root = Node3D.new()
+    wizard_hat_root.name = "WizardHat"
+    player.add_child(wizard_hat_root)
+    var wizard_brim := MeshInstance3D.new()
+    var wizard_brim_mesh := CylinderMesh.new()
+    wizard_brim_mesh.top_radius = 0.58
+    wizard_brim_mesh.bottom_radius = 0.68
+    wizard_brim_mesh.height = 0.10
+    wizard_brim.mesh = wizard_brim_mesh
+    wizard_brim.position.y = 1.76
+    wizard_brim.material_override = _mat(Color(0.22, 0.08, 0.48))
+    wizard_hat_root.add_child(wizard_brim)
+    var wizard_cone := MeshInstance3D.new()
+    var wizard_cone_mesh := CylinderMesh.new()
+    wizard_cone_mesh.top_radius = 0.025
+    wizard_cone_mesh.bottom_radius = 0.34
+    wizard_cone_mesh.height = 0.95
+    wizard_cone.mesh = wizard_cone_mesh
+    wizard_cone.position = Vector3(0, 2.25, 0)
+    wizard_cone.rotation_degrees.z = -8
+    wizard_cone.material_override = _mat(Color(0.28, 0.10, 0.62))
+    wizard_hat_root.add_child(wizard_cone)
+    var wizard_star := MeshInstance3D.new()
+    var wizard_star_mesh := SphereMesh.new()
+    wizard_star_mesh.radius = 0.075
+    wizard_star_mesh.height = 0.15
+    wizard_star.mesh = wizard_star_mesh
+    wizard_star.position = Vector3(0, 2.32, -0.30)
+    wizard_star.material_override = _mat(Color(1.0, 0.82, 0.18))
+    wizard_hat_root.add_child(wizard_star)
+    wizard_hat_root.visible = false
+
+    # Кофта с пальмами. Силуэт и рисунок создаются простыми 3D-фигурами.
+    palm_hoodie_root = Node3D.new()
+    palm_hoodie_root.name = "PalmHoodie"
+    player.add_child(palm_hoodie_root)
+    var hoodie_body := MeshInstance3D.new()
+    var hoodie_body_mesh := BoxMesh.new()
+    hoodie_body_mesh.size = Vector3(0.79, 0.78, 0.53)
+    hoodie_body.mesh = hoodie_body_mesh
+    hoodie_body.position = Vector3(0, 0.94, 0)
+    hoodie_body.material_override = _mat(Color(0.16, 0.48, 0.30))
+    palm_hoodie_root.add_child(hoodie_body)
+    for side in [-1.0, 1.0]:
+        var sleeve := MeshInstance3D.new()
+        var sleeve_mesh := BoxMesh.new()
+        sleeve_mesh.size = Vector3(0.23, 0.68, 0.48)
+        sleeve.mesh = sleeve_mesh
+        sleeve.position = Vector3(side * 0.46, 0.96, 0)
+        sleeve.material_override = _mat(Color(0.12, 0.40, 0.25))
+        palm_hoodie_root.add_child(sleeve)
+    var palm_trunk := MeshInstance3D.new()
+    var palm_trunk_mesh := CylinderMesh.new()
+    palm_trunk_mesh.top_radius = 0.018
+    palm_trunk_mesh.bottom_radius = 0.025
+    palm_trunk_mesh.height = 0.22
+    palm_trunk.mesh = palm_trunk_mesh
+    palm_trunk.position = Vector3(0, 0.96, -0.274)
+    palm_trunk.material_override = _mat(Color(0.38, 0.20, 0.08))
+    palm_hoodie_root.add_child(palm_trunk)
+    for i in range(5):
+        var palm_leaf := MeshInstance3D.new()
+        var palm_leaf_mesh := CapsuleMesh.new()
+        palm_leaf_mesh.radius = 0.035
+        palm_leaf_mesh.height = 0.24
+        palm_leaf.mesh = palm_leaf_mesh
+        var leaf_angle := TAU * float(i) / 5.0
+        palm_leaf.position = Vector3(cos(leaf_angle) * 0.09, 1.08 + sin(leaf_angle) * 0.07, -0.28)
+        palm_leaf.rotation.z = -leaf_angle * 0.45
+        palm_leaf.rotation.x = leaf_angle * 0.25
+        palm_leaf.material_override = _mat(Color(0.10, 0.72, 0.24))
+        palm_hoodie_root.add_child(palm_leaf)
+    palm_hoodie_root.visible = false
+
     var shape := CollisionShape3D.new()
     var capsule_shape := CapsuleShape3D.new()
     capsule_shape.radius = 0.38
@@ -391,8 +481,8 @@ func _make_ui() -> void:
     # Seed shop: one universal seed type, with random crops after planting.
     shop_dialog = Window.new()
     shop_dialog.title = "Магазин семян"
-    shop_dialog.size = Vector2i(420, 300)
-    shop_dialog.min_size = Vector2i(360, 270)
+    shop_dialog.size = Vector2i(440, 430)
+    shop_dialog.min_size = Vector2i(380, 360)
     shop_dialog.transient = true
     shop_dialog.exclusive = true
     layer.add_child(shop_dialog)
@@ -416,6 +506,11 @@ func _make_ui() -> void:
     upgrades_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     upgrades_tab.pressed.connect(func(): _show_shop_tab(false))
     tabs.add_child(upgrades_tab)
+    var cosmetics_tab := Button.new()
+    cosmetics_tab.text = "✨ Косметика"
+    cosmetics_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    cosmetics_tab.pressed.connect(_show_cosmetics_tab)
+    tabs.add_child(cosmetics_tab)
 
     shop_seed_panel = VBoxContainer.new()
     shop_seed_panel.add_theme_constant_override("separation", 10)
@@ -455,6 +550,26 @@ func _make_ui() -> void:
     growth_button.pressed.connect(_buy_growth_upgrade)
     shop_upgrade_panel.add_child(growth_button)
     shop_upgrade_panel.hide()
+
+    shop_cosmetic_panel = VBoxContainer.new()
+    shop_cosmetic_panel.add_theme_constant_override("separation", 10)
+    shop_contents.add_child(shop_cosmetic_panel)
+    var cosmetic_description := Label.new()
+    cosmetic_description.text = "Украшай своего персонажа! Купленные предметы сразу надеваются."
+    cosmetic_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    shop_cosmetic_panel.add_child(cosmetic_description)
+    shop_cosmetic_balance_label = Label.new()
+    shop_cosmetic_balance_label.add_theme_font_size_override("font_size", 20)
+    shop_cosmetic_panel.add_child(shop_cosmetic_balance_label)
+    wizard_hat_button = Button.new()
+    wizard_hat_button.custom_minimum_size = Vector2(0, 52)
+    wizard_hat_button.pressed.connect(_buy_wizard_hat)
+    shop_cosmetic_panel.add_child(wizard_hat_button)
+    palm_hoodie_button = Button.new()
+    palm_hoodie_button.custom_minimum_size = Vector2(0, 52)
+    palm_hoodie_button.pressed.connect(_buy_palm_hoodie)
+    shop_cosmetic_panel.add_child(palm_hoodie_button)
+    shop_cosmetic_panel.hide()
 
     var shop_close_button := Button.new()
     shop_close_button.text = "Закрыть"
@@ -631,11 +746,58 @@ func _interact() -> void:
 func _show_shop_tab(show_seeds: bool) -> void:
     shop_seed_panel.visible = show_seeds
     shop_upgrade_panel.visible = not show_seeds
+    shop_cosmetic_panel.hide()
     _update_shop_labels()
+
+
+func _show_cosmetics_tab() -> void:
+    shop_seed_panel.hide()
+    shop_upgrade_panel.hide()
+    shop_cosmetic_panel.show()
+    _update_shop_labels()
+
+
+func _update_cosmetic_labels() -> void:
+    shop_cosmetic_balance_label.text = "Твой баланс: %d монет" % coins
+    wizard_hat_button.text = "🧙 Шляпа волшебника — %s" % ("Куплено ✓" if wizard_hat_purchased else "120 монет")
+    palm_hoodie_button.text = "🌴 Кофта с пальмами — %s" % ("Куплено ✓" if palm_hoodie_purchased else "200 монет")
+    wizard_hat_button.disabled = wizard_hat_purchased
+    palm_hoodie_button.disabled = palm_hoodie_purchased
+
+
+func _buy_wizard_hat() -> void:
+    if wizard_hat_purchased:
+        return
+    if coins < 120:
+        _say("Не хватает монет! Нужно 120.")
+        return
+    coins -= 120
+    wizard_hat_purchased = true
+    default_hat_brim.visible = false
+    default_hat_crown.visible = false
+    wizard_hat_root.visible = true
+    _update_shop_labels()
+    _update_hud()
+    _say("Куплена шляпа волшебника! Она уже надета.")
+
+
+func _buy_palm_hoodie() -> void:
+    if palm_hoodie_purchased:
+        return
+    if coins < 200:
+        _say("Не хватает монет! Нужно 200.")
+        return
+    coins -= 200
+    palm_hoodie_purchased = true
+    palm_hoodie_root.visible = true
+    _update_shop_labels()
+    _update_hud()
+    _say("Куплена кофта с пальмами! Она уже надета.")
 
 
 func _update_shop_labels() -> void:
     shop_balance_label.text = "Твой баланс: %d монет    Семян: %d" % [coins, seeds]
+    _update_cosmetic_labels()
     var prices := [100, 200, 350, 550]
     var bed_status := ""
     if extra_bed_tier >= prices.size():
