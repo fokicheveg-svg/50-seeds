@@ -5,12 +5,14 @@ class GardenVirtualJoystick extends Control:
 
     var knob_position := Vector2.ZERO
     var active := false
+    var active_finger := -1
     var radius := 66.0
     var knob_radius := 27.0
 
     func _ready() -> void:
         custom_minimum_size = Vector2(160, 160)
         mouse_filter = Control.MOUSE_FILTER_STOP
+        z_index = 20
         queue_redraw()
 
     func _draw() -> void:
@@ -24,29 +26,35 @@ class GardenVirtualJoystick extends Control:
     func _gui_input(event: InputEvent) -> void:
         if event is InputEventScreenTouch:
             if event.pressed:
+                if active:
+                    return
                 active = true
+                active_finger = event.index
                 _update_stick(event.position)
-            else:
-                active = false
-                knob_position = Vector2.ZERO
-                moved.emit(Vector2.ZERO)
-                queue_redraw()
+            elif active and event.index == active_finger:
+                _release_stick()
             accept_event()
-        elif event is InputEventScreenDrag and active:
-            _update_stick(event.position)
-            accept_event()
+        elif event is InputEventScreenDrag:
+            if active and event.index == active_finger:
+                _update_stick(event.position)
+                accept_event()
         elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
             active = event.pressed
             if active:
                 _update_stick(event.position)
             else:
-                knob_position = Vector2.ZERO
-                moved.emit(Vector2.ZERO)
-                queue_redraw()
+                _release_stick()
             accept_event()
-        elif event is InputEventMouseMotion and active:
+        elif event is InputEventMouseMotion and active and active_finger == -1:
             _update_stick(event.position)
             accept_event()
+
+    func _release_stick() -> void:
+        active = false
+        active_finger = -1
+        knob_position = Vector2.ZERO
+        moved.emit(Vector2.ZERO)
+        queue_redraw()
 
     func _update_stick(local_position: Vector2) -> void:
         var offset := local_position - size * 0.5
@@ -76,6 +84,7 @@ var interact_button: Button
 var water_button: Button
 var move_input := Vector2.ZERO
 var touch_look := false
+var camera_touch_index := -1
 var last_touch := Vector2.ZERO
 var is_running := false
 
@@ -137,16 +146,21 @@ func _unhandled_input(event: InputEvent) -> void:
             _water_nearest()
     if event is InputEventScreenTouch:
         if event.pressed:
-            last_touch = event.position
             var screen_size := get_viewport().get_visible_rect().size
-            # Camera control is restricted to the upper-right area.
-            # The entire lower-left area is reserved for the movement joystick.
-            touch_look = event.position.x > screen_size.x * 0.55 and event.position.y < screen_size.y * 0.78
-        else:
+            # A camera gesture belongs to one finger only. It can begin
+            # only in the upper-right camera zone, never on the joystick
+            # or on the lower on-screen controls.
+            var in_camera_zone := event.position.x > screen_size.x * 0.58 and event.position.y < screen_size.y * 0.62
+            if in_camera_zone and camera_touch_index == -1:
+                camera_touch_index = event.index
+                touch_look = true
+        elif event.index == camera_touch_index:
+            camera_touch_index = -1
             touch_look = false
-    elif event is InputEventScreenDrag and touch_look:
-        camera_pivot.rotate_y(-event.relative.x * 0.006)
-        camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.004, -0.65, 0.25)
+    elif event is InputEventScreenDrag:
+        if touch_look and event.index == camera_touch_index:
+            camera_pivot.rotate_y(-event.relative.x * 0.006)
+            camera.rotation.x = clampf(camera.rotation.x - event.relative.y * 0.004, -0.65, 0.25)
 
 func _make_world() -> void:
     var env := WorldEnvironment.new()
