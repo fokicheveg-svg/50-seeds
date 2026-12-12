@@ -143,7 +143,6 @@ func _process(delta: float) -> void:
                 plot["ripe"] = true
                 _set_plant_look(plot, true)
                 _say("Готово! Можно собирать урожай.")
-    _update_hud()
 
 func _physics_process(_delta: float) -> void:
     if player == null:
