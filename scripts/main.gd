@@ -651,98 +651,176 @@ func _crop_info(kind: String) -> Dictionary:
 
 
 func _spawn_new_crop_visual(root: Node3D, kind: String) -> void:
-    _box(root, Vector3(0, 0.55, 0), Vector3(0.12, 1.0, 0.12), Color(0.15, 0.42, 0.12), false, "Stem")
-    for p in [Vector3(-0.35, 0.75, 0), Vector3(0.35, 0.8, 0.1), Vector3(0, 1.0, -0.25)]:
-        var leaf := MeshInstance3D.new()
-        var leaf_mesh := SphereMesh.new()
-        leaf_mesh.radius = 0.28
-        leaf_mesh.height = 0.12
-        leaf.mesh = leaf_mesh
-        leaf.position = p
-        leaf.material_override = _mat(Color(0.2, 0.58, 0.18))
-        leaf.name = "Leaf"
-        root.add_child(leaf)
-
-    var fruit_color := Color(0.88, 0.18, 0.12)
-    var fruit_radius := 0.25
-    var fruit_height := 0.42
-    var fruit_scale := Vector3.ONE
+    # Each crop gets its own silhouette and fruit arrangement.
     match kind:
-        "apple":
-            fruit_color = Color(0.88, 0.08, 0.06)
-            fruit_scale = Vector3(1.0, 0.95, 1.0)
-        "orange":
-            fruit_color = Color(1.0, 0.48, 0.04)
-            fruit_radius = 0.27
+        "apple", "orange", "mango", "peach":
+            _make_small_fruit_tree(root, kind)
         "grapes":
-            fruit_color = Color(0.38, 0.12, 0.62)
-            fruit_radius = 0.15
-            fruit_height = 0.24
+            _make_grape_vine(root)
         "watermelon":
-            fruit_color = Color(0.12, 0.58, 0.20)
-            fruit_radius = 0.34
-            fruit_height = 0.48
-            fruit_scale = Vector3(1.2, 0.82, 1.0)
+            _make_watermelon_vine(root)
         "pineapple":
-            fruit_color = Color(0.95, 0.66, 0.08)
-            fruit_radius = 0.27
-            fruit_height = 0.62
-            fruit_scale = Vector3(0.85, 1.3, 0.85)
+            _make_pineapple_plant(root)
         "kiwi":
-            fruit_color = Color(0.48, 0.30, 0.13)
-            fruit_radius = 0.25
-        "mango":
-            fruit_color = Color(1.0, 0.58, 0.08)
-            fruit_radius = 0.27
-            fruit_scale = Vector3(0.8, 1.25, 0.8)
-        "peach":
-            fruit_color = Color(1.0, 0.48, 0.42)
-            fruit_radius = 0.27
+            _make_kiwi_vine(root)
         "cherry":
-            fruit_color = Color(0.68, 0.02, 0.08)
-            fruit_radius = 0.17
-            fruit_height = 0.28
+            _make_cherry_tree(root)
         "starfruit":
-            fruit_color = Color(1.0, 0.82, 0.08)
-            fruit_radius = 0.23
-            fruit_height = 0.65
-            fruit_scale = Vector3(0.7, 1.4, 0.7)
+            _make_starfruit_plant(root)
+        _:
+            _make_small_fruit_tree(root, "apple")
 
-    if kind == "grapes" or kind == "cherry":
-        for i in range(5 if kind == "grapes" else 2):
-            var berry := MeshInstance3D.new()
-            var berry_mesh := SphereMesh.new()
-            berry_mesh.radius = fruit_radius
-            berry_mesh.height = fruit_height
-            berry.mesh = berry_mesh
-            berry.position = Vector3((float(i % 2) - 0.5) * 0.24, 1.18 - float(i) * 0.13, 0.08)
-            berry.material_override = _mat(fruit_color)
-            berry.name = "Fruit"
-            root.add_child(berry)
-    else:
-        var fruit := MeshInstance3D.new()
-        var fruit_mesh := SphereMesh.new()
-        fruit_mesh.radius = fruit_radius
-        fruit_mesh.height = fruit_height
-        fruit.mesh = fruit_mesh
-        fruit.position = Vector3(0.25, 1.25, 0)
-        fruit.scale = fruit_scale
-        fruit.material_override = _mat(fruit_color)
-        fruit.name = "Fruit"
-        root.add_child(fruit)
 
-    if kind == "pineapple" or kind == "starfruit":
-        for i in range(5):
-            var crown_leaf := MeshInstance3D.new()
-            var crown_mesh := SphereMesh.new()
-            crown_mesh.radius = 0.18
-            crown_mesh.height = 0.55
-            crown_leaf.mesh = crown_mesh
-            crown_leaf.position = Vector3(0.25 + cos(TAU * float(i) / 5.0) * 0.16, 1.85, sin(TAU * float(i) / 5.0) * 0.16)
-            crown_leaf.scale = Vector3(0.45, 1.0, 0.45)
-            crown_leaf.material_override = _mat(Color(0.12, 0.48, 0.16))
-            root.add_child(crown_leaf)
+func _make_small_fruit_tree(root: Node3D, kind: String) -> void:
+    _box(root, Vector3(0, 0.78, 0), Vector3(0.20, 1.55, 0.20), Color(0.38, 0.22, 0.10), false, "FruitTreeTrunk")
+    for i in range(5):
+        var angle := TAU * float(i) / 5.0
+        _make_leaf(root, Vector3(cos(angle) * 0.48, 1.72 + float(i % 2) * 0.16, sin(angle) * 0.48), Color(0.12, 0.46, 0.16), Vector3(1.0, 0.7, 0.65))
+    var fruit_color := Color(0.88, 0.08, 0.06)
+    var fruit_scale := Vector3(1.0, 1.0, 1.0)
+    match kind:
+        "orange":
+            fruit_color = Color(1.0, 0.40, 0.025)
+            fruit_scale = Vector3(0.95, 0.95, 0.95)
+        "mango":
+            fruit_color = Color(1.0, 0.55, 0.06)
+            fruit_scale = Vector3(0.72, 1.25, 0.78)
+        "peach":
+            fruit_color = Color(1.0, 0.48, 0.40)
+            fruit_scale = Vector3(1.0, 0.95, 1.0)
+    for i in range(3):
+        var angle := TAU * float(i) / 3.0
+        _make_round_fruit(root, kind + "Fruit", Vector3(cos(angle) * 0.42, 1.45 + float(i % 2) * 0.28, sin(angle) * 0.42), fruit_color, 0.22, fruit_scale)
 
+
+func _make_grape_vine(root: Node3D) -> void:
+    _box(root, Vector3(0, 1.15, 0), Vector3(0.12, 0.12, 1.15), Color(0.34, 0.22, 0.10), false, "GrapeVine")
+    _make_leaf(root, Vector3(-0.38, 1.55, 0), Color(0.12, 0.48, 0.18), Vector3(1.1, 0.7, 0.8))
+    _make_leaf(root, Vector3(0.38, 1.55, 0.05), Color(0.12, 0.48, 0.18), Vector3(1.1, 0.7, 0.8))
+    for i in range(9):
+        var x := -0.22 + float(i % 3) * 0.22
+        var y := 1.18 - float(i / 3) * 0.19
+        _make_round_fruit(root, "Grape", Vector3(x, y, 0.16), Color(0.38, 0.12, 0.66), 0.115, Vector3.ONE)
+
+
+func _make_watermelon_vine(root: Node3D) -> void:
+    _box(root, Vector3(0, 0.22, 0), Vector3(1.35, 0.10, 0.18), Color(0.12, 0.42, 0.12), false, "WatermelonVine")
+    for p in [Vector3(-0.48, 0.42, 0), Vector3(0.42, 0.42, 0.08), Vector3(0, 0.42, -0.38)]:
+        _make_leaf(root, p, Color(0.10, 0.42, 0.12), Vector3(1.0, 0.45, 0.8))
+    _make_round_fruit(root, "WatermelonFruit", Vector3(0.18, 0.48, 0.12), Color(0.10, 0.52, 0.18), 0.38, Vector3(1.25, 0.82, 1.0))
+    # Pale stripes make the melon recognizable.
+    for i in range(5):
+        var stripe := MeshInstance3D.new()
+        var stripe_mesh := SphereMesh.new()
+        stripe_mesh.radius = 0.385
+        stripe_mesh.height = 0.62
+        stripe.mesh = stripe_mesh
+        stripe.position = Vector3(0.18, 0.48, 0.12)
+        stripe.scale = Vector3(1.26, 0.83, 0.12)
+        stripe.rotation.y = TAU * float(i) / 5.0
+        stripe.material_override = _mat(Color(0.72, 0.88, 0.30))
+        stripe.name = "MelonStripe"
+        root.add_child(stripe)
+
+
+func _make_pineapple_plant(root: Node3D) -> void:
+    _make_round_fruit(root, "PineappleBody", Vector3(0, 0.86, 0), Color(0.94, 0.62, 0.08), 0.30, Vector3(0.85, 1.35, 0.85))
+    for i in range(8):
+        var angle := TAU * float(i) / 8.0
+        var spine := MeshInstance3D.new()
+        var spine_mesh := CapsuleMesh.new()
+        spine_mesh.radius = 0.075
+        spine_mesh.height = 0.48
+        spine.mesh = spine_mesh
+        spine.position = Vector3(cos(angle) * 0.20, 1.88, sin(angle) * 0.20)
+        spine.rotation.z = -0.32
+        spine.material_override = _mat(Color(0.16, 0.52, 0.16))
+        spine.name = "PineappleLeaf"
+        root.add_child(spine)
+    for i in range(3):
+        var diamond := MeshInstance3D.new()
+        var diamond_mesh := SphereMesh.new()
+        diamond_mesh.radius = 0.055
+        diamond_mesh.height = 0.07
+        diamond.mesh = diamond_mesh
+        diamond.position = Vector3(-0.12 + float(i) * 0.12, 0.92 + float(i % 2) * 0.25, 0.27)
+        diamond.material_override = _mat(Color(1.0, 0.82, 0.24))
+        root.add_child(diamond)
+
+
+func _make_kiwi_vine(root: Node3D) -> void:
+    _box(root, Vector3(0, 0.95, 0), Vector3(0.14, 1.8, 0.14), Color(0.34, 0.22, 0.10), false, "KiwiVine")
+    for p in [Vector3(-0.42, 1.45, 0), Vector3(0.42, 1.62, 0.08), Vector3(0, 1.92, -0.28)]:
+        _make_leaf(root, p, Color(0.16, 0.48, 0.18), Vector3(1.0, 0.8, 0.8))
+    for i in range(3):
+        var angle := TAU * float(i) / 3.0
+        _make_round_fruit(root, "KiwiFruit", Vector3(cos(angle) * 0.40, 1.15 + float(i % 2) * 0.25, sin(angle) * 0.40), Color(0.48, 0.29, 0.13), 0.20, Vector3(1.0, 1.1, 1.0))
+
+
+func _make_cherry_tree(root: Node3D) -> void:
+    _box(root, Vector3(0, 0.75, 0), Vector3(0.18, 1.5, 0.18), Color(0.38, 0.22, 0.10), false, "CherryTrunk")
+    for i in range(4):
+        var angle := TAU * float(i) / 4.0
+        _make_leaf(root, Vector3(cos(angle) * 0.42, 1.68, sin(angle) * 0.42), Color(0.14, 0.46, 0.16), Vector3(0.9, 0.65, 0.8))
+    for i in range(4):
+        var x := -0.28 + float(i % 2) * 0.42
+        var z := -0.10 + float(i / 2) * 0.22
+        _make_round_fruit(root, "Cherry", Vector3(x, 1.30 - float(i % 2) * 0.12, z), Color(0.72, 0.015, 0.06), 0.14, Vector3.ONE)
+
+
+func _make_starfruit_plant(root: Node3D) -> void:
+    # A bright golden star-shaped fruit: five raised ridges around its body.
+    _box(root, Vector3(0, 0.55, 0), Vector3(0.14, 1.05, 0.14), Color(0.34, 0.22, 0.10), false, "StarfruitStem")
+    _make_leaf(root, Vector3(-0.38, 0.92, 0), Color(0.12, 0.48, 0.16), Vector3(0.9, 0.55, 0.7))
+    _make_leaf(root, Vector3(0.38, 1.10, 0.05), Color(0.12, 0.48, 0.16), Vector3(0.9, 0.55, 0.7))
+    var center := Vector3(0.22, 1.34, 0.02)
+    _make_round_fruit(root, "StarfruitCore", center, Color(1.0, 0.78, 0.04), 0.17, Vector3(0.75, 1.45, 0.75))
+    for i in range(5):
+        var angle := TAU * float(i) / 5.0
+        var ridge := MeshInstance3D.new()
+        var ridge_mesh := CapsuleMesh.new()
+        ridge_mesh.radius = 0.075
+        ridge_mesh.height = 0.62
+        ridge.mesh = ridge_mesh
+        ridge.position = center + Vector3(cos(angle) * 0.13, 0, sin(angle) * 0.13)
+        ridge.material_override = _mat(Color(1.0, 0.86, 0.12))
+        ridge.name = "StarfruitRidge"
+        root.add_child(ridge)
+    var leaf_top := MeshInstance3D.new()
+    var leaf_mesh := CapsuleMesh.new()
+    leaf_mesh.radius = 0.07
+    leaf_mesh.height = 0.48
+    leaf_top.mesh = leaf_mesh
+    leaf_top.position = Vector3(0.22, 1.98, 0.02)
+    leaf_top.rotation.z = -0.5
+    leaf_top.material_override = _mat(Color(0.12, 0.50, 0.16))
+    root.add_child(leaf_top)
+
+
+func _make_leaf(root: Node3D, pos: Vector3, color: Color, leaf_scale: Vector3) -> void:
+    var leaf := MeshInstance3D.new()
+    var leaf_mesh := SphereMesh.new()
+    leaf_mesh.radius = 0.34
+    leaf_mesh.height = 0.16
+    leaf.mesh = leaf_mesh
+    leaf.position = pos
+    leaf.scale = leaf_scale
+    leaf.material_override = _mat(color)
+    leaf.name = "Leaf"
+    root.add_child(leaf)
+
+
+func _make_round_fruit(root: Node3D, node_name: String, pos: Vector3, color: Color, radius: float, fruit_scale: Vector3) -> void:
+    var fruit := MeshInstance3D.new()
+    var fruit_mesh := SphereMesh.new()
+    fruit_mesh.radius = radius
+    fruit_mesh.height = radius * 2.0
+    fruit.mesh = fruit_mesh
+    fruit.position = pos
+    fruit.scale = fruit_scale
+    fruit.material_override = _mat(color)
+    fruit.name = node_name
+    root.add_child(fruit)
 
 func _set_plant_look(plot: Dictionary, ripe: bool) -> void:
     if not is_instance_valid(plot["plant"]):
