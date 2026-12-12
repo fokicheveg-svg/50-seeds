@@ -108,6 +108,8 @@ var wizard_hat_button: Button
 var palm_hoodie_button: Button
 var wizard_hat_purchased := false
 var palm_hoodie_purchased := false
+var wizard_hat_equipped := false
+var palm_hoodie_equipped := false
 var wizard_hat_root: Node3D
 var palm_hoodie_root: Node3D
 var default_hat_brim: MeshInstance3D
@@ -563,11 +565,11 @@ func _make_ui() -> void:
     shop_cosmetic_panel.add_child(shop_cosmetic_balance_label)
     wizard_hat_button = Button.new()
     wizard_hat_button.custom_minimum_size = Vector2(0, 52)
-    wizard_hat_button.pressed.connect(_buy_wizard_hat)
+    wizard_hat_button.pressed.connect(_toggle_wizard_hat)
     shop_cosmetic_panel.add_child(wizard_hat_button)
     palm_hoodie_button = Button.new()
     palm_hoodie_button.custom_minimum_size = Vector2(0, 52)
-    palm_hoodie_button.pressed.connect(_buy_palm_hoodie)
+    palm_hoodie_button.pressed.connect(_toggle_palm_hoodie)
     shop_cosmetic_panel.add_child(palm_hoodie_button)
     shop_cosmetic_panel.hide()
 
@@ -759,10 +761,16 @@ func _show_cosmetics_tab() -> void:
 
 func _update_cosmetic_labels() -> void:
     shop_cosmetic_balance_label.text = "Твой баланс: %d монет" % coins
-    wizard_hat_button.text = "🧙 Шляпа волшебника — %s" % ("Куплено ✓" if wizard_hat_purchased else "120 монет")
-    palm_hoodie_button.text = "🌴 Кофта с пальмами — %s" % ("Куплено ✓" if palm_hoodie_purchased else "200 монет")
-    wizard_hat_button.disabled = wizard_hat_purchased
-    palm_hoodie_button.disabled = palm_hoodie_purchased
+    if wizard_hat_purchased:
+        wizard_hat_button.text = "🧙 Волшебная шляпа — " + ("Снять" if wizard_hat_equipped else "Надеть")
+    else:
+        wizard_hat_button.text = "🧙 Купить шляпу волшебника — 120 монет"
+    if palm_hoodie_purchased:
+        palm_hoodie_button.text = "🌴 Кофта с пальмами — " + ("Снять" if palm_hoodie_equipped else "Надеть")
+    else:
+        palm_hoodie_button.text = "🌴 Купить кофту с пальмами — 200 монет"
+    wizard_hat_button.disabled = false
+    palm_hoodie_button.disabled = false
 
 
 func _buy_wizard_hat() -> void:
@@ -773,9 +781,8 @@ func _buy_wizard_hat() -> void:
         return
     coins -= 120
     wizard_hat_purchased = true
-    default_hat_brim.visible = false
-    default_hat_crown.visible = false
-    wizard_hat_root.visible = true
+    wizard_hat_equipped = true
+    _apply_hat_equipment()
     _update_shop_labels()
     _update_hud()
     _say("Куплена шляпа волшебника! Она уже надета.")
@@ -789,10 +796,45 @@ func _buy_palm_hoodie() -> void:
         return
     coins -= 200
     palm_hoodie_purchased = true
-    palm_hoodie_root.visible = true
+    palm_hoodie_equipped = true
+    _apply_hoodie_equipment()
     _update_shop_labels()
     _update_hud()
     _say("Куплена кофта с пальмами! Она уже надета.")
+
+
+func _apply_hat_equipment() -> void:
+    if is_instance_valid(default_hat_brim):
+        default_hat_brim.visible = not wizard_hat_equipped
+    if is_instance_valid(default_hat_crown):
+        default_hat_crown.visible = not wizard_hat_equipped
+    if is_instance_valid(wizard_hat_root):
+        wizard_hat_root.visible = wizard_hat_equipped
+
+
+func _apply_hoodie_equipment() -> void:
+    if is_instance_valid(palm_hoodie_root):
+        palm_hoodie_root.visible = palm_hoodie_equipped
+
+
+func _toggle_wizard_hat() -> void:
+    if not wizard_hat_purchased:
+        _buy_wizard_hat()
+        return
+    wizard_hat_equipped = not wizard_hat_equipped
+    _apply_hat_equipment()
+    _update_shop_labels()
+    _say("Волшебная шляпа " + ("надета." if wizard_hat_equipped else "снята. Вернулась соломенная шляпа."))
+
+
+func _toggle_palm_hoodie() -> void:
+    if not palm_hoodie_purchased:
+        _buy_palm_hoodie()
+        return
+    palm_hoodie_equipped = not palm_hoodie_equipped
+    _apply_hoodie_equipment()
+    _update_shop_labels()
+    _say("Кофта с пальмами " + ("надета." if palm_hoodie_equipped else "снята."))
 
 
 func _update_shop_labels() -> void:
