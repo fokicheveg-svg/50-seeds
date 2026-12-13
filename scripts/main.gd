@@ -766,6 +766,8 @@ func _interact() -> void:
             mutations.append("rainbow")
         if crop_rng.randf_range(0.0, 100.0) < 1.0:
             mutations.append("colossal")
+        if crop_rng.randf_range(0.0, 100.0) < 7.0:
+            mutations.append("huge")
         if crop_rng.randf_range(0.0, 100.0) < 30.0:
             mutations.append("frozen")
         plot["mutation"] = mutations
@@ -1097,6 +1099,7 @@ func _crop_info(kind: String, mutation: Variant = []) -> Dictionary:
         "big": {"name": "Большой", "multiplier": 1.5},
         "rainbow": {"name": "Радужный", "multiplier": 5.0},
         "colossal": {"name": "Колоссальный", "multiplier": 10.0},
+        "huge": {"name": "Огромный", "multiplier": 4.0},
         "frozen": {"name": "Замороженный", "multiplier": 1.30}
     }
     var mutation_list: Array = []
@@ -1132,6 +1135,8 @@ func _apply_crop_mutation(plot: Dictionary, plant_root: Node3D) -> void:
     mutation_label.font_size = 24
     mutation_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
     mutation_label.modulate = Color(1.0, 0.88, 0.24)
+    if mutations.has("huge"):
+        mutation_label.scale = Vector3.ONE * 0.2
     plant_root.add_child(mutation_label)
 
     var fruit_nodes: Array[MeshInstance3D] = []
@@ -1144,6 +1149,8 @@ func _apply_crop_mutation(plot: Dictionary, plant_root: Node3D) -> void:
         size_multiplier *= 1.5
     if mutations.has("colossal"):
         size_multiplier *= 10.0
+    if mutations.has("huge"):
+        plant_root.scale = Vector3.ONE * 5.0
 
     if has_rainbow:
         var rainbow_shader := Shader.new()
@@ -1400,6 +1407,10 @@ func _set_plant_look(plot: Dictionary, ripe: bool) -> void:
             ripe_label.modulate = Color(1.0, 0.88, 0.18)
             ripe_label.outline_size = 8
             ripe_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+            var mutation_value: Variant = plot.get("mutation", [])
+            var mutations: Array = mutation_value if mutation_value is Array else []
+            if mutations.has("huge"):
+                ripe_label.scale = Vector3.ONE * 0.2
             plot["plant"].add_child(ripe_label)
     elif ripe_label != null:
         ripe_label.queue_free()
