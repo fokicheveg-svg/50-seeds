@@ -963,6 +963,153 @@ func _interact() -> void:
     else:
         _say("Растение ещё растёт. Не забывай поливать!")
 
+
+func _clear_plot_crop(plot: Dictionary) -> void:
+    plot["planted"] = false
+    plot["ripe"] = false
+    plot["growth"] = 0.0
+    plot["watered"] = false
+    plot["kind"] = ""
+    plot["mutation"] = []
+    if is_instance_valid(plot.get("water_outline")):
+        plot["water_outline"].visible = false
+    if is_instance_valid(plot.get("plant")):
+        plot["plant"].queue_free()
+    plot["plant"] = null
+
+
+func _get_crop_reward(plot: Dictionary) -> int:
+    var crop_data := _crop_info(str(plot.get("kind", "")), plot.get("mutation", []))
+    var reward := int(crop_data["price"])
+    if _has_booster("goldflower"):
+        reward = int(round(float(reward) * (1.0 + 0.15 * _get_booster_mutation_multiplier("goldflower"))))
+    if _has_booster("shadowmushroom"):
+        reward = int(round(float(reward) * (1.0 + 0.10 * _get_booster_mutation_multiplier("shadowmushroom"))))
+    return reward
+
+
+func _dog_collect_random_fruit() -> void:
+    var candidates: Array[Dictionary] = []
+    for plot in plots:
+        var kind := str(plot.get("kind", ""))
+        if bool(plot.get("planted", false)) and bool(plot.get("ripe", false)) and not bool(plot.get("locked", false)) and not ["egg", "goldflower", "crystalbush", "rainbowtree", "shadowmushroom"].has(kind):
+            candidates.append(plot)
+    if candidates.is_empty():
+        return
+    var target: Dictionary = candidates[crop_rng.randi_range(0, candidates.size() - 1)]
+    var crop_data := _crop_info(str(target["kind"]), target.get("mutation", []))
+    var crop_name := str(crop_data["name"])
+    var reward := _get_crop_reward(target)
+    plant_index[crop_name] = int(plant_index.get(crop_name, 0)) + 1
+    _clear_plot_crop(target)
+    coins += reward
+    _update_hud()
+    _update_shop_labels()
+    _say("🐶 Собака собрала %s! +%d монет." % [crop_name, reward])
+    _save_game(false)
+
+
+func _cat_apply_random_mutation() -> void:
+    var mutation_ids := ["gold", "diamond", "big", "rainbow", "colossal", "huge", "frozen"]
+    var candidates: Array[Dictionary] = []
+    for plot in plots:
+        var kind := str(plot.get("kind", ""))
+        if not bool(plot.get("planted", false)) or kind == "egg":
+            continue
+        var current: Array = plot.get("mutation", []) if plot.get("mutation", []) is Array else []
+        if current.size() >= mutation_ids.size():
+            continue
+        var has_available := false
+        for mutation_id in mutation_ids:
+            if not current.has(mutation_id):
+                has_available = true
+                break
+        if has_available:
+            candidates.append(plot)
+    if candidates.is_empty():
+        return
+    var target: Dictionary = candidates[crop_rng.randi_range(0, candidates.size() - 1)]
+    var current_mutations: Array = target.get("mutation", []) if target.get("mutation", []) is Array else []
+    var available_mutations: Array[String] = []
+    for mutation_id in mutation_ids:
+        if not current_mutations.has(mutation_id):
+            available_mutations.append(mutation_id)
+    if available_mutations.is_empty():
+        return
+    var chosen_mutation: String = available_mutations[crop_rng.randi_range(0, available_mutations.size() - 1)]
+    current_mutations.append(chosen_mutation)
+    target["mutation"] = current_mutations
+    var old_plant = target.get("plant")
+    if is_instance_valid(old_plant):
+        old_plant.queue_free()
+    target["plant"] = null
+    _spawn_plant(target)
+    if bool(target.get("ripe", false)):
+        _set_plant_look(target, true)
+    _update_hud()
+    _say("🐱 Кошка наложила мутацию «%s»!" % str(_crop_info(str(target["kind"]), current_mutations)["mutation_name"]))
+    _save_game(false)
+
+
+func _refresh_pet_visuals() -> void:
+    if not is_instance_valid(player):
+        return
+    if is_instance_valid(pet_visual_root):
+        pet_visual_root.queue_free()
+    pet_visual_root = Node3D.new()
+    pet_visual_root.name = "PetCompanions"
+    player.add_child(pet_visual_root)
+    if dog_count > 0:
+        _make_pet_model(pet_visual_root, "dog", Vector3(-0.85, 0.0, 0.55), dog_count)
+    if cat_count > 0:
+        _make_pet_model(pet_visual_root, "cat", Vector3(0.85, 0.0, 0.55), cat_count)
+
+
+func _make_pet_model(parent: Node3D, pet_type: String, offset: Vector3, amount: int) -> void:
+    var pet := Node3D.new()
+    pet.position = offset
+    pet.name = "DogPet" if pet_type == "dog" else "CatPet"
+    parent.add_child(pet)
+    var body := MeshInstance3D.new()
+    var body_mesh := SphereMesh.new()
+    body_mesh.radius = 0.38
+    body_mesh.height = 0.72
+    body.mesh = body_mesh
+    body.position.y = 0.43
+    body.scale = Vector3(1.15, 0.85, 0.85)
+    body.material_override = _mat(Color(0.66, 0.39, 0.20) if pet_type == "dog" else Color(0.68, 0.70, 0.75))
+    pet.add_child(body)
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.28
+    head.mesh = head_mesh
+    head.position = Vector3(0, 0.83, -0.22)
+    head.material_override = _mat(Color(0.75, 0.48, 0.28) if pet_type == "dog" else Color(0.78, 0.80, 0.84))
+    pet.add_child(head)
+    for side in [-1.0, 1.0]:
+        var ear := MeshInstance3D.new()
+        var ear_mesh := SphereMesh.new()
+        ear_mesh.radius = 0.14
+        ear.mesh = ear_mesh
+        ear.position = Vector3(side * 0.22, 1.08, -0.22)
+        ear.scale = Vector3(0.65, 1.45, 0.55) if pet_type == "dog" else Vector3(0.55, 1.8, 0.45)
+        ear.material_override = _mat(Color(0.42, 0.22, 0.12) if pet_type == "dog" else Color(0.48, 0.52, 0.60))
+        pet.add_child(ear)
+    var nose := MeshInstance3D.new()
+    var nose_mesh := SphereMesh.new()
+    nose_mesh.radius = 0.055
+    nose.mesh = nose_mesh
+    nose.position = Vector3(0, 0.80, -0.49)
+    nose.material_override = _mat(Color(0.08, 0.06, 0.05))
+    pet.add_child(nose)
+    var count_label := Label3D.new()
+    count_label.text = "×%d" % amount
+    count_label.position = Vector3(0, 1.38, 0)
+    count_label.font_size = 24
+    count_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    pet.add_child(count_label)
+
+
 func _show_shop_tab(show_seeds: bool) -> void:
     shop_seed_panel.visible = show_seeds
     shop_upgrade_panel.visible = not show_seeds
