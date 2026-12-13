@@ -1476,6 +1476,9 @@ func _load_game() -> void:
     for i in range(mini(plots.size(), saved_plots.size())):
         var saved: Dictionary = saved_plots[i]
         var plot: Dictionary = plots[i]
+        if is_instance_valid(plot.get("plant")):
+            plot["plant"].queue_free()
+        plot["plant"] = null
         plot["planted"] = bool(saved.get("planted", false))
         plot["ripe"] = bool(saved.get("ripe", false))
         plot["growth"] = clampf(float(saved.get("growth", 0.0)), 0.0, GROW_SECONDS)
