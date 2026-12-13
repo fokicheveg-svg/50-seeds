@@ -127,6 +127,12 @@ var touch_look := false
 var camera_touch_index := -1
 var last_touch := Vector2.ZERO
 var is_running := false
+var autosave_enabled := true
+var autosave_elapsed := 0.0
+var save_dialog: Window
+var autosave_checkbox: CheckBox
+const SAVE_PATH := "user://save_slot_1.json"
+const AUTOSAVE_INTERVAL := 15.0
 
 func _ready() -> void:
     crop_rng.randomize()
@@ -136,6 +142,11 @@ func _ready() -> void:
     _update_hud()
 
 func _process(delta: float) -> void:
+    if autosave_enabled:
+        autosave_elapsed += delta
+        if autosave_elapsed >= AUTOSAVE_INTERVAL:
+            autosave_elapsed = 0.0
+            _save_game(false)
     for plot in plots:
         if plot["planted"] and not plot["ripe"]:
             plot["growth"] = minf(plot["growth"] + delta * growth_speed_multiplier, GROW_SECONDS)
@@ -594,6 +605,49 @@ func _make_ui() -> void:
     shop_button.custom_minimum_size = Vector2(150, 54)
     shop_button.pressed.connect(_open_shop)
     layer.add_child(shop_button)
+
+    var save_button := Button.new()
+    save_button.text = "Сохранения"
+    save_button.position = Vector2(-500, 16)
+    save_button.anchor_left = 1
+    save_button.anchor_right = 1
+    save_button.custom_minimum_size = Vector2(155, 54)
+    save_button.pressed.connect(_open_save_dialog)
+    layer.add_child(save_button)
+
+    save_dialog = Window.new()
+    save_dialog.title = "Сохранение игры"
+    save_dialog.size = Vector2i(390, 260)
+    save_dialog.min_size = Vector2i(340, 230)
+    save_dialog.transient = true
+    save_dialog.exclusive = true
+    layer.add_child(save_dialog)
+    save_dialog.close_requested.connect(save_dialog.hide)
+    var save_layout := VBoxContainer.new()
+    save_layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    save_dialog.add_child(save_layout)
+    var save_info := Label.new()
+    save_info.text = "Слот 1 — загружается вручную. Автозагрузка выключена."
+    save_layout.add_child(save_info)
+    var save_now_button := Button.new()
+    save_now_button.text = "Сохранить в слот 1"
+    save_now_button.custom_minimum_size = Vector2(0, 48)
+    save_now_button.pressed.connect(func(): _save_game(true))
+    save_layout.add_child(save_now_button)
+    var load_button := Button.new()
+    load_button.text = "Загрузить слот 1"
+    load_button.custom_minimum_size = Vector2(0, 48)
+    load_button.pressed.connect(_load_game)
+    save_layout.add_child(load_button)
+    autosave_checkbox = CheckBox.new()
+    autosave_checkbox.text = "Автосохранение каждые 15 секунд"
+    autosave_checkbox.button_pressed = autosave_enabled
+    autosave_checkbox.toggled.connect(_set_autosave_enabled)
+    save_layout.add_child(autosave_checkbox)
+    var save_close_button := Button.new()
+    save_close_button.text = "Закрыть"
+    save_close_button.pressed.connect(save_dialog.hide)
+    save_layout.add_child(save_close_button)
 
     hud_label = Label.new()
     hud_label.add_theme_font_size_override("font_size", 22)
@@ -1349,6 +1403,101 @@ func _set_plant_look(plot: Dictionary, ripe: bool) -> void:
         ripe_label.queue_free()
 
     # Fruit colors are defined by their species; ripeness is shown by the label.
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+        if autosave_enabled:
+            _save_game(false)
+
+func _open_save_dialog() -> void:
+    if save_dialog != null:
+        save_dialog.popup_centered()
+
+func _set_autosave_enabled(enabled: bool) -> void:
+    autosave_enabled = enabled
+    autosave_elapsed = 0.0
+    _say("Автосохранение " + ("включено." if enabled else "выключено."))
+
+func _save_game(show_message: bool = true) -> void:
+    var saved_plots: Array[Dictionary] = []
+    for plot in plots:
+        saved_plots.append({"planted": bool(plot["planted"]), "ripe": bool(plot["ripe"]), "growth": float(plot["growth"]), "watered": bool(plot["watered"]), "kind": str(plot["kind"]), "mutation": plot["mutation"] if plot["mutation"] is Array else []})
+    var player_position := [0.0, 0.0, 0.0]
+    if is_instance_valid(player):
+        player_position = [player.global_position.x, player.global_position.y, player.global_position.z]
+    var data := {"version": 1, "coins": coins, "seeds": seeds, "extra_bed_tier": extra_bed_tier, "growth_speed_tier": growth_speed_tier, "wizard_hat_purchased": wizard_hat_purchased, "palm_hoodie_purchased": palm_hoodie_purchased, "wizard_hat_equipped": wizard_hat_equipped, "palm_hoodie_equipped": palm_hoodie_equipped, "plant_index": plant_index, "recent_rolls": recent_rolls, "player_position": player_position, "plots": saved_plots}
+    var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+    if file == null:
+        if show_message:
+            _say("Не удалось сохранить игру. Код ошибки: %d" % FileAccess.get_open_error())
+        return
+    file.store_string(JSON.stringify(data))
+    file.close()
+    if show_message:
+        _say("Игра сохранена в слот 1!")
+
+func _load_game() -> void:
+    if not FileAccess.file_exists(SAVE_PATH):
+        _say("Слот 1 пуст. Сначала сохрани игру.")
+        return
+    var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+    if file == null:
+        _say("Не удалось открыть сохранение.")
+        return
+    var parsed = JSON.parse_string(file.get_as_text())
+    file.close()
+    if not parsed is Dictionary or int(parsed.get("version", 0)) != 1:
+        _say("Сохранение повреждено или несовместимо.")
+        return
+    coins = int(parsed.get("coins", 0))
+    seeds = int(parsed.get("seeds", STARTING_SEEDS))
+    extra_bed_tier = clampi(int(parsed.get("extra_bed_tier", 0)), 0, 4)
+    growth_speed_tier = clampi(int(parsed.get("growth_speed_tier", 0)), 0, 4)
+    var multipliers := [1.25, 1.5, 1.75, 2.0]
+    growth_speed_multiplier = 1.0 if growth_speed_tier == 0 else multipliers[growth_speed_tier - 1]
+    wizard_hat_purchased = bool(parsed.get("wizard_hat_purchased", false))
+    palm_hoodie_purchased = bool(parsed.get("palm_hoodie_purchased", false))
+    wizard_hat_equipped = bool(parsed.get("wizard_hat_equipped", false)) and wizard_hat_purchased
+    palm_hoodie_equipped = bool(parsed.get("palm_hoodie_equipped", false)) and palm_hoodie_purchased
+    plant_index = parsed.get("plant_index", {})
+    recent_rolls.clear()
+    for entry in parsed.get("recent_rolls", []):
+        recent_rolls.append(str(entry))
+    while plots.size() > 8:
+        var removed: Dictionary = plots.pop_back()
+        if is_instance_valid(removed.get("root")):
+            removed["root"].queue_free()
+    var row_z_values := [-12.0, 12.0, -16.0, 16.0]
+    var xs := [-7.0, -3.5, 0.0, 3.5]
+    for tier in range(extra_bed_tier):
+        for x in xs:
+            _make_plot(Vector3(x, 0, row_z_values[tier]), plots.size())
+    var saved_plots: Array = parsed.get("plots", [])
+    for i in range(mini(plots.size(), saved_plots.size())):
+        var saved: Dictionary = saved_plots[i]
+        var plot: Dictionary = plots[i]
+        plot["planted"] = bool(saved.get("planted", false))
+        plot["ripe"] = bool(saved.get("ripe", false))
+        plot["growth"] = clampf(float(saved.get("growth", 0.0)), 0.0, GROW_SECONDS)
+        plot["watered"] = bool(saved.get("watered", false))
+        plot["kind"] = str(saved.get("kind", ""))
+        plot["mutation"] = saved.get("mutation", []) if saved.get("mutation", []) is Array else []
+        if is_instance_valid(plot.get("water_outline")):
+            plot["water_outline"].visible = plot["watered"]
+        if plot["planted"] and not plot["kind"].is_empty():
+            _spawn_plant(plot)
+            if plot["ripe"] or plot["growth"] >= GROW_SECONDS:
+                plot["ripe"] = true
+                _set_plant_look(plot, true)
+    var saved_position: Array = parsed.get("player_position", [])
+    if is_instance_valid(player) and saved_position.size() >= 3:
+        player.global_position = Vector3(float(saved_position[0]), float(saved_position[1]), float(saved_position[2]))
+        player.velocity = Vector3.ZERO
+    _apply_hat_equipment()
+    _apply_hoodie_equipment()
+    _update_hud()
+    _update_shop_labels()
+    _say("Слот 1 загружен вручную!")
 
 func _update_hud() -> void:
     if hud_label:
