@@ -1622,7 +1622,7 @@ func _build_playground() -> void:
     # Радужная машинка с простым 3D-кузовом и четырьмя колёсами.
     rainbow_car = CharacterBody3D.new()
     rainbow_car.name = "RainbowRaceCar"
-    rainbow_car.position = Vector3(-21.0, 0.52, 21.0)
+    rainbow_car.position = Vector3(-21.0, 0.685, 21.0)
     rainbow_car.rotation.y = PI * 0.5
     rainbow_car.floor_max_angle = deg_to_rad(48.0)
     rainbow_car.floor_snap_length = 0.35
