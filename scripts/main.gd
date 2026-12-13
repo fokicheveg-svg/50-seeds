@@ -1037,6 +1037,22 @@ func _cat_apply_random_mutation() -> void:
     if available_mutations.is_empty():
         return
     var chosen_mutation: String = available_mutations[crop_rng.randi_range(0, available_mutations.size() - 1)]
+    var cat_model = pet_visual_root.get_node_or_null("CatPet") if is_instance_valid(pet_visual_root) else null
+    if is_instance_valid(cat_model):
+        var tween := create_tween()
+        tween.tween_property(cat_model, "global_position", target["root"].global_position + Vector3(0, 0.45, 0), 0.7)
+        tween.tween_callback(func(): _finish_cat_mutation(target, chosen_mutation))
+        tween.tween_property(cat_model, "position", Vector3(0.85, 0.0, 0.55), 0.7)
+    else:
+        _finish_cat_mutation(target, chosen_mutation)
+
+
+func _finish_cat_mutation(target: Dictionary, chosen_mutation: String) -> void:
+    if not bool(target.get("planted", false)) or str(target.get("kind", "")) == "egg":
+        return
+    var current_mutations: Array = target.get("mutation", []) if target.get("mutation", []) is Array else []
+    if current_mutations.size() >= 7 or current_mutations.has(chosen_mutation):
+        return
     current_mutations.append(chosen_mutation)
     target["mutation"] = current_mutations
     var old_plant = target.get("plant")
