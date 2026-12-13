@@ -183,6 +183,11 @@ func _process(delta: float) -> void:
         playground_wheel.rotate_z(delta * 0.32)
     if is_instance_valid(playground_carousel):
         playground_carousel.rotate_y(delta * 0.65)
+    if is_instance_valid(playground_wheel):
+        for cabin in playground_wheel.get_children():
+            if cabin is Node3D and cabin.name.begins_with("FerrisCabin"):
+                cabin.rotation.z = -playground_wheel.rotation.z
+    _update_playground_interact_button()
     var garden_growth_bonus := 1.0
     if _has_booster("crystalbush"):
         garden_growth_bonus = 1.0 + 0.20 * _get_booster_mutation_multiplier("crystalbush")
@@ -796,6 +801,7 @@ func _make_ui() -> void:
     layer.add_child(message_label)
 
     var interact := Button.new()
+    interact_button = interact
     interact.text = "Посадить / собрать"
     interact.position = Vector2(-210, -145)
     interact.anchor_left = 1
@@ -850,6 +856,30 @@ func _make_ui() -> void:
     joystick.anchor_bottom = 1
     joystick.moved.connect(func(direction: Vector2): move_input = direction)
     layer.add_child(joystick)
+
+func _update_playground_interact_button() -> void:
+    if not is_instance_valid(interact_button):
+        return
+    if is_instance_valid(sitting_seat):
+        interact_button.text = "Встать"
+        return
+    var near_seat := _get_nearest_playground_seat(3.0)
+    interact_button.text = "Сесть" if near_seat != null else "Посадить / собрать"
+
+func _get_nearest_playground_seat(max_distance: float = 2.6) -> Node3D:
+    if not playground_purchased or not is_instance_valid(playground_root) or not is_instance_valid(player):
+        return null
+    var seats := playground_root.find_children("*Seat", "MeshInstance3D", true, false)
+    var nearest: Node3D = null
+    var nearest_distance := max_distance
+    for item in seats:
+        if not item is Node3D:
+            continue
+        var distance := player.global_position.distance_to(item.global_position)
+        if distance < nearest_distance:
+            nearest_distance = distance
+            nearest = item as Node3D
+    return nearest
 
 func _interact() -> void:
     if is_instance_valid(sitting_seat):
@@ -1392,18 +1422,7 @@ func _buy_bed_upgrade() -> void:
 
 
 func _try_sit_playground() -> bool:
-    if not playground_purchased or not is_instance_valid(playground_root) or not is_instance_valid(player):
-        return false
-    var seats := playground_root.find_children("*Seat", "MeshInstance3D", true, false)
-    var nearest: Node3D = null
-    var nearest_distance := 2.6
-    for item in seats:
-        if not item is Node3D:
-            continue
-        var distance := player.global_position.distance_to(item.global_position)
-        if distance < nearest_distance:
-            nearest_distance = distance
-            nearest = item
+    var nearest := _get_nearest_playground_seat(3.0)
     if nearest == null:
         return false
     sitting_seat = nearest
@@ -1434,13 +1453,12 @@ func _build_playground() -> void:
         return
     playground_root = Node3D.new()
     playground_root.name = "FloatingPlayground"
-    playground_root.position = Vector3(39.0, 5.0, 0.0)
+    playground_root.position = Vector3(39.0, 0.0, 0.0)
     add_child(playground_root)
     var grass := _box(playground_root, Vector3.ZERO, Vector3(30, 1.0, 27), Color(0.30, 0.66, 0.30), true, "IslandGrass")
     _box(playground_root, Vector3(0, -0.65, 0), Vector3(30.5, 1.0, 27.5), Color(0.48, 0.34, 0.22), false, "IslandRock")
-    # A raised walkway and broad steps connect the new island to the expanded map.
-    for i in range(7):
-        _box(self, Vector3(22.0 + float(i) * 2.5, 0.7 + float(i) * 0.62, 0), Vector3(2.8, 0.35, 4.0), Color(0.62, 0.48, 0.30), true, "PlaygroundBridgeStep")
+    # A level path connects the playground island to the main land.
+    _box(self, Vector3(30.5, 0.12, 0), Vector3(18.0, 0.24, 4.0), Color(0.62, 0.48, 0.30), true, "PlaygroundBridge")
     var wheel_base := _box(playground_root, Vector3(-7.0, 1.2, -3.0), Vector3(2.2, 2.4, 2.2), Color(0.55, 0.36, 0.22), true, "FerrisWheelBase")
     playground_wheel = Node3D.new()
     playground_wheel.name = "FerrisWheelRotating"
@@ -1448,17 +1466,27 @@ func _build_playground() -> void:
     playground_root.add_child(playground_wheel)
     var rim := MeshInstance3D.new()
     var rim_mesh := TorusMesh.new()
-    rim_mesh.inner_radius = 3.4
-    rim_mesh.outer_radius = 3.7
+    rim_mesh.inner_radius = 4.1
+    rim_mesh.outer_radius = 4.45
     rim.mesh = rim_mesh
     rim.rotation_degrees.x = 90
     rim.material_override = _mat(Color(0.95, 0.35, 0.18))
     playground_wheel.add_child(rim)
     for i in range(8):
         var a := TAU * float(i) / 8.0
-        var spoke := _box(playground_wheel, Vector3(cos(a) * 1.8, sin(a) * 1.8, 0), Vector3(0.12, 7.0, 0.12), Color(0.95, 0.78, 0.28), false, "WheelSpoke")
+        var spoke := _box(playground_wheel, Vector3(cos(a) * 2.25, sin(a) * 2.25, 0), Vector3(0.14, 8.8, 0.14), Color(0.95, 0.78, 0.28), false, "WheelSpoke")
         spoke.rotation.z = -a
-        var seat := _box(playground_wheel, Vector3(cos(a) * 3.55, sin(a) * 3.55, 0.0), Vector3(0.9, 0.75, 0.9), [Color(0.15,0.65,0.95),Color(0.95,0.25,0.35),Color(0.95,0.75,0.15),Color(0.35,0.8,0.35)][i % 4], true, "FerrisSeat")
+        var cabin := Node3D.new()
+        cabin.name = "FerrisCabin_%d" % i
+        cabin.position = Vector3(cos(a) * 4.3, sin(a) * 4.3, 0.0)
+        playground_wheel.add_child(cabin)
+        var cabin_color: Color = [Color(0.15,0.65,0.95),Color(0.95,0.25,0.35),Color(0.95,0.75,0.15),Color(0.35,0.8,0.35)][i % 4]
+        _box(cabin, Vector3(0, -0.05, 0), Vector3(1.75, 0.18, 1.45), cabin_color, true, "CabinFloor")
+        _box(cabin, Vector3(-0.82, 0.68, 0), Vector3(0.12, 1.25, 1.45), cabin_color.darkened(0.12), true, "CabinLeftWall")
+        _box(cabin, Vector3(0.82, 0.68, 0), Vector3(0.12, 1.25, 1.45), cabin_color.darkened(0.12), true, "CabinRightWall")
+        _box(cabin, Vector3(0, 0.68, -0.68), Vector3(1.75, 1.25, 0.12), cabin_color.darkened(0.12), true, "CabinBackWall")
+        _box(cabin, Vector3(0, 1.35, 0), Vector3(1.9, 0.16, 1.6), cabin_color.lightened(0.15), true, "CabinRoof")
+        _box(cabin, Vector3(0, 0.18, 0.28), Vector3(1.35, 0.22, 0.72), Color(0.22, 0.16, 0.12), true, "FerrisSeat")
     for side in [-1.0, 1.0]:
         _box(playground_root, Vector3(-7.0 + side * 0.65, 4.2, -3.0), Vector3(0.22, 5.8, 0.22), Color(0.42, 0.42, 0.48), false, "WheelSupport")
     playground_carousel = Node3D.new()
@@ -1468,7 +1496,7 @@ func _build_playground() -> void:
     var carousel_deck := _box(playground_carousel, Vector3(0, 0.35, 0), Vector3(5.2, 0.35, 5.2), Color(0.95, 0.72, 0.22), true, "CarouselDeck")
     for i in range(6):
         var a := TAU * float(i) / 6.0
-        var seat := _box(playground_carousel, Vector3(cos(a) * 2.0, 0.9, sin(a) * 2.0), Vector3(0.85, 0.9, 0.85), [Color(0.95,0.25,0.35),Color(0.15,0.65,0.95),Color(0.35,0.8,0.35)][i % 3], true, "CarouselSeat")
+        var seat := _box(playground_carousel, Vector3(cos(a) * 2.0, 0.9, sin(a) * 2.0), Vector3(0.95, 0.9, 0.95), [Color(0.95,0.25,0.35),Color(0.15,0.65,0.95),Color(0.35,0.8,0.35)][i % 3], true, "CarouselSeat")
         _box(playground_carousel, Vector3(cos(a) * 2.0, 1.65, sin(a) * 2.0), Vector3(0.12, 1.3, 0.12), Color(0.9,0.85,0.55), false, "CarouselPole")
     _box(playground_root, Vector3(0, 0.7, 7.0), Vector3(5.5, 0.6, 2.0), Color(0.55, 0.32, 0.16), true, "BenchSeat")
     _box(playground_root, Vector3(0, 1.25, 7.8), Vector3(5.5, 1.0, 0.25), Color(0.55, 0.32, 0.16), false, "BenchBack")
