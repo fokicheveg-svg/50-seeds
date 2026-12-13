@@ -169,9 +169,9 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
     if player == null:
         return
-    # Joystick convention: X = left/right, Y = forward/back.
-    # Convert that input using the camera's horizontal axes so movement
-    # always matches the screen-relative direction the player expects.
+    # Джойстик управляет движением независимо от камеры:
+    # вверх всегда означает движение к -Z, вправо — к +X.
+    # Камера отдельно вращается свайпом по правой стороне экрана.
     var input_dir := move_input
     if Input.is_action_pressed("move_forward"): input_dir.y += 1.0
     if Input.is_action_pressed("move_back"): input_dir.y -= 1.0
@@ -179,15 +179,7 @@ func _physics_process(delta: float) -> void:
     if Input.is_action_pressed("move_right"): input_dir.x += 1.0
     input_dir = input_dir.limit_length(1.0)
     var speed := RUN_SPEED if is_running or Input.is_key_pressed(KEY_SHIFT) else WALK_SPEED
-    var forward := -camera_pivot.global_transform.basis.z
-    var right := camera_pivot.global_transform.basis.x
-    forward.y = 0.0
-    right.y = 0.0
-    forward = forward.normalized()
-    right = right.normalized()
-    var direction := (right * input_dir.x + forward * input_dir.y).normalized()
-    direction.y = 0
-    direction = direction.normalized()
+    var direction := Vector3(input_dir.x, 0.0, -input_dir.y).normalized()
     player.velocity.x = direction.x * speed
     player.velocity.z = direction.z * speed
     if not player.is_on_floor():
