@@ -139,8 +139,10 @@ var autosave_enabled := true
 var autosave_elapsed := 0.0
 var dog_count := 0
 var cat_count := 0
+var dragon_count := 0
 var dog_timer := 0.0
 var cat_timer := 0.0
+var dragon_timer := 0.0
 var pet_visual_root: Node3D
 var pet_wander_targets: Dictionary = {}
 var pet_idle_timers: Dictionary = {}
@@ -185,6 +187,11 @@ func _process(delta: float) -> void:
         if cat_timer >= 30.0:
             cat_timer = 0.0
             _cat_apply_random_mutation()
+    if dragon_count > 0:
+        dragon_timer += delta
+        if dragon_timer >= 50.0:
+            dragon_timer = 0.0
+            _dragon_roar_fire()
     _update_pet_wander(delta)
     if is_instance_valid(playground_wheel):
         playground_wheel.rotate_z(delta * 0.32)
@@ -1125,7 +1132,11 @@ func _interact() -> void:
         _say("Семя посажено! Поливай его и подожди немного.")
     elif plot["ripe"]:
         if str(plot.get("kind", "")) == "egg":
-            if crop_rng.randf() < 0.5:
+            var pet_roll := crop_rng.randf()
+            if pet_roll < 0.20:
+                dragon_count += 1
+                _say("🥚 Яйцо вылупилось! Ты получил ДРАКОНА 🐉")
+            elif pet_roll < 0.60:
                 cat_count += 1
                 _say("🥚 Яйцо вылупилось! Ты получил кошку 🐱")
             else:
@@ -1284,6 +1295,8 @@ func _refresh_pet_visuals() -> void:
         _make_pet_model(pet_visual_root, "dog", Vector3(-3.0, 0.0, 2.5), dog_count)
     if cat_count > 0:
         _make_pet_model(pet_visual_root, "cat", Vector3(3.0, 0.0, -2.5), cat_count)
+    if dragon_count > 0:
+        _make_pet_model(pet_visual_root, "dragon", Vector3(0.0, 0.0, 4.0), dragon_count)
     for pet in pet_visual_root.get_children():
         pet_wander_targets[pet.name] = pet.global_position
         pet_idle_timers[pet.name] = randf_range(1.0, 4.0)
@@ -1322,7 +1335,7 @@ func _update_pet_wander(delta: float) -> void:
 func _make_pet_model(parent: Node3D, pet_type: String, offset: Vector3, amount: int) -> void:
     var pet := Node3D.new()
     pet.position = player.global_position + offset
-    pet.name = "DogPet" if pet_type == "dog" else "CatPet"
+    pet.name = "DogPet" if pet_type == "dog" else ("CatPet" if pet_type == "cat" else "DragonPet")
     parent.add_child(pet)
     var body := MeshInstance3D.new()
     var body_mesh := SphereMesh.new()
@@ -1331,14 +1344,14 @@ func _make_pet_model(parent: Node3D, pet_type: String, offset: Vector3, amount: 
     body.mesh = body_mesh
     body.position.y = 0.43
     body.scale = Vector3(1.15, 0.85, 0.85)
-    body.material_override = _mat(Color(0.66, 0.39, 0.20) if pet_type == "dog" else Color(0.68, 0.70, 0.75))
+    body.material_override = _mat(Color(0.66, 0.39, 0.20) if pet_type == "dog" else (Color(0.68, 0.70, 0.75) if pet_type == "cat" else Color(0.78, 0.20, 0.08)))
     pet.add_child(body)
     var head := MeshInstance3D.new()
     var head_mesh := SphereMesh.new()
     head_mesh.radius = 0.28
     head.mesh = head_mesh
     head.position = Vector3(0, 0.83, -0.22)
-    head.material_override = _mat(Color(0.75, 0.48, 0.28) if pet_type == "dog" else Color(0.78, 0.80, 0.84))
+    head.material_override = _mat(Color(0.75, 0.48, 0.28) if pet_type == "dog" else (Color(0.78, 0.80, 0.84) if pet_type == "cat" else Color(0.95, 0.32, 0.08)))
     pet.add_child(head)
     for side in [-1.0, 1.0]:
         var ear := MeshInstance3D.new()
@@ -1346,8 +1359,8 @@ func _make_pet_model(parent: Node3D, pet_type: String, offset: Vector3, amount: 
         ear_mesh.radius = 0.14
         ear.mesh = ear_mesh
         ear.position = Vector3(side * 0.22, 1.08, -0.22)
-        ear.scale = Vector3(0.65, 1.45, 0.55) if pet_type == "dog" else Vector3(0.55, 1.8, 0.45)
-        ear.material_override = _mat(Color(0.42, 0.22, 0.12) if pet_type == "dog" else Color(0.48, 0.52, 0.60))
+        ear.scale = Vector3(0.65, 1.45, 0.55) if pet_type == "dog" else (Vector3(0.55, 1.8, 0.45) if pet_type == "cat" else Vector3(0.7, 0.7, 1.5))
+        ear.material_override = _mat(Color(0.42, 0.22, 0.12) if pet_type == "dog" else (Color(0.48, 0.52, 0.60) if pet_type == "cat" else Color(0.35, 0.08, 0.04)))
         pet.add_child(ear)
     var nose := MeshInstance3D.new()
     var nose_mesh := SphereMesh.new()
@@ -1362,6 +1375,74 @@ func _make_pet_model(parent: Node3D, pet_type: String, offset: Vector3, amount: 
     count_label.font_size = 24
     count_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
     pet.add_child(count_label)
+    if pet_type == "dragon":
+        for side in [-1.0, 1.0]:
+            var wing := MeshInstance3D.new()
+            var wing_mesh := SphereMesh.new()
+            wing_mesh.radius = 0.30
+            wing.mesh = wing_mesh
+            wing.position = Vector3(side * 0.43, 0.62, 0.12)
+            wing.scale = Vector3(1.7, 0.12, 1.25)
+            wing.rotation.z = side * -0.35
+            wing.material_override = _mat(Color(0.55, 0.07, 0.025))
+            pet.add_child(wing)
+        var tail := MeshInstance3D.new()
+        var tail_mesh := CylinderMesh.new()
+        tail_mesh.top_radius = 0.025
+        tail_mesh.bottom_radius = 0.13
+        tail_mesh.height = 0.75
+        tail.mesh = tail_mesh
+        tail.position = Vector3(0, 0.35, 0.48)
+        tail.rotation.x = PI * 0.35
+        tail.material_override = _mat(Color(0.72, 0.12, 0.025))
+        pet.add_child(tail)
+
+
+func _dragon_roar_fire() -> void:
+    if not is_instance_valid(pet_visual_root):
+        return
+    var dragon := pet_visual_root.get_node_or_null("DragonPet")
+    if not is_instance_valid(dragon):
+        return
+    var affected := 0
+    for plot in plots:
+        if not bool(plot.get("planted", false)) or str(plot.get("kind", "")) == "egg":
+            continue
+        var plot_root = plot.get("root")
+        if not is_instance_valid(plot_root):
+            continue
+        var offset: Vector3 = plot_root.global_position - dragon.global_position
+        if absf(offset.x) > 2.5 or absf(offset.z) > 2.5:
+            continue
+        var current: Array = plot.get("mutation", []) if plot.get("mutation", []) is Array else []
+        if current.has("fire"):
+            continue
+        current.append("fire")
+        plot["mutation"] = current
+        var old_plant = plot.get("plant")
+        if is_instance_valid(old_plant):
+            old_plant.queue_free()
+        plot["plant"] = null
+        _spawn_plant(plot)
+        if bool(plot.get("ripe", false)):
+            _set_plant_look(plot, true)
+        affected += 1
+    var roar := MeshInstance3D.new()
+    var roar_mesh := SphereMesh.new()
+    roar_mesh.radius = 1.0
+    roar.mesh = roar_mesh
+    roar.position = dragon.position + Vector3(0, 0.8, -1.0)
+    roar.scale = Vector3(1.6, 0.7, 2.5)
+    roar.material_override = _mat(Color(1.0, 0.28, 0.025, 0.72))
+    pet_visual_root.add_child(roar)
+    var tween := create_tween()
+    tween.tween_property(roar, "scale", Vector3(2.2, 0.9, 3.2), 0.45)
+    tween.tween_property(roar, "transparency", 1.0, 0.25)
+    tween.tween_callback(roar.queue_free)
+    _say("🐉 Дракон зарычал огнём! Огненная мутация: %d растений." % affected)
+    if affected > 0:
+        _update_hud()
+        _save_game(false)
 
 
 func _show_shop_tab(show_seeds: bool) -> void:
@@ -2016,6 +2097,7 @@ func _crop_info(kind: String, mutation: Variant = []) -> Dictionary:
     }
     var result: Dictionary = crops.get(kind, {"name": "Неизвестный фрукт", "price": 1}).duplicate()
     var mutation_data := {
+        "fire": {"name": "Огненный", "multiplier": 7.0},
         "gold": {"name": "Золотой", "multiplier": 1.25},
         "diamond": {"name": "Алмазный", "multiplier": 2.0},
         "big": {"name": "Большой", "multiplier": 1.5},
@@ -2848,7 +2930,7 @@ func _save_game(show_message: bool = true) -> void:
     var player_position := [0.0, 0.0, 0.0]
     if is_instance_valid(player):
         player_position = [player.global_position.x, player.global_position.y, player.global_position.z]
-    var data := {"version": 1, "coins": coins, "seeds": seeds, "dog_count": dog_count, "cat_count": cat_count, "playground_purchased": playground_purchased, "race_track_purchased": race_track_purchased, "lock_item_count": lock_item_count, "extra_bed_tier": extra_bed_tier, "growth_speed_tier": growth_speed_tier, "wizard_hat_purchased": wizard_hat_purchased, "palm_hoodie_purchased": palm_hoodie_purchased, "wizard_hat_equipped": wizard_hat_equipped, "palm_hoodie_equipped": palm_hoodie_equipped, "plant_index": plant_index, "recent_rolls": recent_rolls, "player_position": player_position, "plots": saved_plots}
+    var data := {"version": 1, "coins": coins, "seeds": seeds, "dog_count": dog_count, "cat_count": cat_count, "dragon_count": dragon_count, "playground_purchased": playground_purchased, "race_track_purchased": race_track_purchased, "lock_item_count": lock_item_count, "extra_bed_tier": extra_bed_tier, "growth_speed_tier": growth_speed_tier, "wizard_hat_purchased": wizard_hat_purchased, "palm_hoodie_purchased": palm_hoodie_purchased, "wizard_hat_equipped": wizard_hat_equipped, "palm_hoodie_equipped": palm_hoodie_equipped, "plant_index": plant_index, "recent_rolls": recent_rolls, "player_position": player_position, "plots": saved_plots}
     var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
     if file == null:
         if show_message:
@@ -2877,6 +2959,7 @@ func _load_game() -> void:
     lock_item_count = maxi(int(parsed.get("lock_item_count", 0)), 0)
     dog_count = maxi(int(parsed.get("dog_count", 0)), 0)
     cat_count = maxi(int(parsed.get("cat_count", 0)), 0)
+    dragon_count = maxi(int(parsed.get("dragon_count", 0)), 0)
     playground_purchased = bool(parsed.get("playground_purchased", false))
     race_track_purchased = bool(parsed.get("race_track_purchased", false))
     if is_instance_valid(playground_root):
