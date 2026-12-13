@@ -1095,6 +1095,33 @@ func _spawn_plant(plot: Dictionary) -> void:
         _spawn_new_crop_visual(root, str(plot["kind"]))
 
     _apply_crop_mutation(plot, root)
+    _add_booster_info_label(plot, root)
+
+
+func _add_booster_info_label(plot: Dictionary, plant_root: Node3D) -> void:
+    var info := {
+        "goldflower": "БУСТЕР\n+15% к цене плодов",
+        "crystalbush": "БУСТЕР\n+20% к скорости роста",
+        "rainbowtree": "БУСТЕР\n+5 п.п. к шансу мутаций",
+        "shadowmushroom": "БУСТЕР\n+10% к доходу"
+    }
+    var kind := str(plot.get("kind", ""))
+    if not info.has(kind):
+        return
+    var label := Label3D.new()
+    label.name = "BoosterInfoLabel"
+    label.text = str(info[kind])
+    label.position = Vector3(0, 3.35, 0)
+    label.font_size = 30
+    label.modulate = Color(0.45, 1.0, 0.62)
+    label.outline_size = 8
+    label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    var mutation_value: Variant = plot.get("mutation", [])
+    var mutations: Array = mutation_value if mutation_value is Array else []
+    if mutations.has("huge"):
+        label.position = Vector3(0, 0.72, 0)
+        label.scale = Vector3.ONE * 0.2
+    plant_root.add_child(label)
 
 
 func _crop_info(kind: String, mutation: Variant = []) -> Dictionary:
