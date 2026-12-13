@@ -250,17 +250,38 @@ func _make_world() -> void:
     var env := WorldEnvironment.new()
     var environment := Environment.new()
     environment.background_mode = Environment.BG_SKY
-    environment.sky = Sky.new()
+    var sky_material := ProceduralSkyMaterial.new()
+    sky_material.sky_top_color = Color(0.12, 0.42, 0.82)
+    sky_material.sky_horizon_color = Color(0.62, 0.82, 0.96)
+    sky_material.sky_curve = 0.18
+    sky_material.ground_bottom_color = Color(0.24, 0.32, 0.24)
+    sky_material.ground_horizon_color = Color(0.68, 0.78, 0.72)
+    sky_material.ground_curve = 0.12
+    sky_material.sun_angle_max = 18.0
+    sky_material.sun_curve = 0.12
+    var sky := Sky.new()
+    sky.sky_material = sky_material
+    sky.rotation = Vector3(0.0, deg_to_rad(-30.0), 0.0)
+    environment.sky = sky
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    environment.ambient_light_color = Color(0.72, 0.78, 0.86)
-    environment.ambient_light_energy = 0.8
+    environment.ambient_light_color = Color(0.72, 0.80, 0.92)
+    environment.ambient_light_energy = 0.85
+    environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
     env.environment = environment
     add_child(env)
 
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-48, -30, 0)
-    sun.light_energy = 1.2
+    sun.light_color = Color(1.0, 0.96, 0.86)
+    sun.light_energy = 1.15
+    sun.shadow_enabled = true
     add_child(sun)
+
+    _make_cloud_cluster(Vector3(-17.0, 16.0, -13.0), 1.0)
+    _make_cloud_cluster(Vector3(15.0, 18.0, -17.0), 0.85)
+    _make_cloud_cluster(Vector3(-18.0, 17.0, 12.0), 0.9)
+    _make_cloud_cluster(Vector3(18.0, 16.0, 13.0), 1.05)
+    _make_cloud_cluster(Vector3(0.0, 20.0, -21.0), 0.75)
 
     _box(self, Vector3(0, -0.25, 0), Vector3(48, 0.5, 48), Color(0.28, 0.55, 0.24), true, "Grass")
     _box(self, Vector3(0, -0.05, 0), Vector3(13, 0.08, 34), Color(0.48, 0.43, 0.34), false, "Path")
@@ -464,6 +485,33 @@ func _make_plot(pos: Vector3, index: int) -> void:
         outline.add_child(edge)
     outline.visible = false
     plots[plots.size() - 1]["water_outline"] = outline
+
+func _make_cloud_cluster(pos: Vector3, cloud_scale: float) -> void:
+    # Простые мягкие облака из нескольких белых сфер, без физики и текстур.
+    var cloud_root := Node3D.new()
+    cloud_root.position = pos
+    add_child(cloud_root)
+    var cloud_material := StandardMaterial3D.new()
+    cloud_material.albedo_color = Color(0.96, 0.985, 1.0)
+    cloud_material.roughness = 1.0
+    cloud_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    var puffs := [
+        [Vector3(-1.0, 0.0, 0.0), Vector3(1.35, 0.62, 0.82)],
+        [Vector3(-0.25, 0.28, 0.0), Vector3(1.45, 0.92, 0.95)],
+        [Vector3(0.75, 0.08, 0.0), Vector3(1.5, 0.68, 0.88)],
+        [Vector3(1.45, -0.05, 0.08), Vector3(1.0, 0.52, 0.72)]
+    ]
+    for puff in puffs:
+        var cloud := MeshInstance3D.new()
+        var cloud_mesh := SphereMesh.new()
+        cloud_mesh.radius = 1.0
+        cloud_mesh.height = 2.0
+        cloud.mesh = cloud_mesh
+        cloud.position = puff[0]
+        cloud.scale = puff[1] * cloud_scale
+        cloud.material_override = cloud_material
+        cloud_root.add_child(cloud)
+
 
 func _make_tree(pos: Vector3) -> void:
     var trunk := _box(self, pos + Vector3(0, 1.0, 0), Vector3(0.45, 2.0, 0.45), Color(0.34, 0.19, 0.09), false, "TreeTrunk")
