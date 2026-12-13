@@ -140,6 +140,15 @@ var autosave_elapsed := 0.0
 var dog_count := 0
 var cat_count := 0
 var dragon_count := 0
+var alchemist_count := 0
+var alchemist_timer := 0.0
+var potion_inventory: Dictionary = {}
+var potion_effect_timers: Dictionary = {}
+var potion_slot_buttons: Array[Button] = []
+var potion_status_label: Label
+var retro_button: Button
+var alchemist_shop_panel: VBoxContainer
+var alchemist_shop_button: Button
 var dog_timer := 0.0
 var cat_timer := 0.0
 var dragon_timer := 0.0
@@ -172,6 +181,7 @@ func _ready() -> void:
     _make_ui()
     _refresh_pet_visuals()
     _update_hud()
+    _refresh_potion_inventory_ui()
 
 func _pet_cooldown(base_seconds: float, pet_count: int, pet_kind: String) -> float:
     var duplicate_count := maxi(pet_count - 1, 0)
@@ -204,6 +214,28 @@ func _process(delta: float) -> void:
         if cat_timer >= _pet_cooldown(30.0, cat_count, "cat"):
             cat_timer = 0.0
             _cat_apply_random_mutation()
+    for effect_id in potion_effect_timers.keys():
+        potion_effect_timers[effect_id] = maxf(float(potion_effect_timers[effect_id]) - delta, 0.0)
+    if alchemist_count > 0:
+        alchemist_timer += delta
+        if alchemist_timer >= 60.0:
+            alchemist_timer = 0.0
+            _give_random_potion()
+    if potion_effect_timers.get("magnet", 0.0) > 0.0:
+        _potion_magnet_tick()
+    if potion_effect_timers.get("invisible", 0.0) <= 0.0 and potion_effect_timers.get("ghost", 0.0) <= 0.0 and is_instance_valid(player):
+        player.visible = true
+    if potion_effect_timers.get("giant", 0.0) > 0.0:
+        player.scale = Vector3.ONE * 2.0
+    elif potion_effect_timers.get("tiny", 0.0) > 0.0:
+        player.scale = Vector3.ONE * 0.5
+    elif is_instance_valid(player):
+        player.scale = Vector3.ONE
+    _refresh_potion_inventory_ui()
+    if is_instance_valid(retro_button):
+        retro_button.visible = potion_effect_timers.get("roblox", 0.0) > 0.0
+    if alchemist_count > 0:
+        pass
     if dragon_count > 0:
         dragon_timer += delta
         if dragon_timer >= _pet_cooldown(50.0, dragon_count, "dragon"):
@@ -283,6 +315,10 @@ func _physics_process(delta: float) -> void:
     if Input.is_action_pressed("move_right"): input_dir.x += 1.0
     input_dir = input_dir.limit_length(1.0)
     var speed := RUN_SPEED if is_running or Input.is_key_pressed(KEY_SHIFT) else WALK_SPEED
+    if potion_effect_timers.get("speed", 0.0) > 0.0:
+        speed *= 2.0
+    if potion_effect_timers.get("turbo", 0.0) > 0.0:
+        speed *= 3.0
     var camera_basis := camera_pivot.global_transform.basis
     var camera_forward := -camera_basis.z
     var camera_right := camera_basis.x
@@ -293,8 +329,13 @@ func _physics_process(delta: float) -> void:
     var direction := (camera_right * input_dir.x + camera_forward * input_dir.y).normalized()
     player.velocity.x = direction.x * speed
     player.velocity.z = direction.z * speed
-    if not player.is_on_floor():
-        player.velocity.y -= 20.0 * get_physics_process_delta_time()
+    if potion_effect_timers.get("flight", 0.0) > 0.0:
+        player.velocity.y = move_input.y * 5.0
+        if Input.is_action_just_pressed("jump"):
+            player.velocity.y = 5.0
+    elif not player.is_on_floor():
+        var gravity_scale := 0.25 if potion_effect_timers.get("feather", 0.0) > 0.0 or potion_effect_timers.get("moon", 0.0) > 0.0 else 1.0
+        player.velocity.y -= 20.0 * gravity_scale * get_physics_process_delta_time()
     else:
         if Input.is_action_just_pressed("jump"):
             player.velocity.y = 6.5
@@ -692,6 +733,11 @@ func _make_ui() -> void:
     cosmetics_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     cosmetics_tab.pressed.connect(_show_cosmetics_tab)
     tabs.add_child(cosmetics_tab)
+    var pets_tab := Button.new()
+    pets_tab.text = "🐾 Питомцы"
+    pets_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    pets_tab.pressed.connect(_show_alchemist_tab)
+    tabs.add_child(pets_tab)
     var items_tab := Button.new()
     items_tab.text = "🔒 Предметы"
     items_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -792,6 +838,19 @@ func _make_ui() -> void:
     shop_item_panel.add_child(race_track_shop_button)
     shop_item_panel.hide()
 
+    alchemist_shop_panel = VBoxContainer.new()
+    alchemist_shop_panel.add_theme_constant_override("separation", 10)
+    shop_scroll.add_child(alchemist_shop_panel)
+    var alchemist_info := Label.new()
+    alchemist_info.text = "🧪 Алхимик — 15 000 монет. Каждые 60 секунд кладёт случайное зелье в инвентарь внизу экрана. Зелья можно накапливать."
+    alchemist_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    alchemist_shop_panel.add_child(alchemist_info)
+    alchemist_shop_button = Button.new()
+    alchemist_shop_button.custom_minimum_size = Vector2(0, 58)
+    alchemist_shop_button.pressed.connect(_buy_alchemist)
+    alchemist_shop_panel.add_child(alchemist_shop_button)
+    alchemist_shop_panel.hide()
+
     var shop_close_button := Button.new()
     shop_close_button.text = "Закрыть"
     shop_close_button.pressed.connect(shop_dialog.hide)
@@ -814,6 +873,46 @@ func _make_ui() -> void:
     shop_button.custom_minimum_size = Vector2(150, 54)
     shop_button.pressed.connect(_open_shop)
     layer.add_child(shop_button)
+
+    var potion_bar := PanelContainer.new()
+    potion_bar.anchor_left = 0.5
+    potion_bar.anchor_right = 0.5
+    potion_bar.anchor_top = 1.0
+    potion_bar.anchor_bottom = 1.0
+    potion_bar.position = Vector2(-250, -145)
+    potion_bar.custom_minimum_size = Vector2(500, 62)
+    potion_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+    layer.add_child(potion_bar)
+    var potion_layout := VBoxContainer.new()
+    potion_layout.add_theme_constant_override("separation", 2)
+    potion_bar.add_child(potion_layout)
+    potion_status_label = Label.new()
+    potion_status_label.text = "🧪 Зелья появятся здесь после покупки алхимика"
+    potion_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    potion_layout.add_child(potion_status_label)
+    var potion_slots := HBoxContainer.new()
+    potion_slots.alignment = BoxContainer.ALIGNMENT_CENTER
+    potion_slots.add_theme_constant_override("separation", 4)
+    potion_layout.add_child(potion_slots)
+    for slot_index in range(8):
+        var slot_button := Button.new()
+        slot_button.custom_minimum_size = Vector2(54, 38)
+        slot_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        slot_button.text = "—"
+        slot_button.pressed.connect(_use_potion_slot.bind(slot_index))
+        potion_slots.add_child(slot_button)
+        potion_slot_buttons.append(slot_button)
+    retro_button = Button.new()
+    retro_button.text = "🟠 Ретро-луч"
+    retro_button.position = Vector2(-170, -220)
+    retro_button.anchor_left = 1.0
+    retro_button.anchor_right = 1.0
+    retro_button.anchor_top = 1.0
+    retro_button.anchor_bottom = 1.0
+    retro_button.custom_minimum_size = Vector2(150, 48)
+    retro_button.pressed.connect(_fire_retro_potion)
+    retro_button.visible = false
+    layer.add_child(retro_button)
 
     var save_button := Button.new()
     save_button.text = "Сохранения"
@@ -1136,7 +1235,7 @@ func _interact() -> void:
             mutations.append("colossal")
         if _roll_mutation(7.0, mutation_bonus):
             mutations.append("huge")
-        if _roll_mutation(30.0, mutation_bonus):
+        if _roll_mutation(30.0, mutation_bonus + (8.0 if potion_effect_timers.get("luck", 0.0) > 0.0 else 0.0)):
             mutations.append("frozen")
         if plot["kind"] == "egg":
             mutations.clear()
@@ -1186,6 +1285,10 @@ func _interact() -> void:
             return
         var crop_data := _crop_info(str(plot["kind"]), plot.get("mutation", []))
         var reward: int = int(crop_data["price"])
+        if potion_effect_timers.get("double", 0.0) > 0.0:
+            reward *= 2
+        if potion_effect_timers.get("golden", 0.0) > 0.0:
+            reward *= 5
         if _has_booster("goldflower"):
             var gold_bonus := 0.15 * _get_booster_mutation_multiplier("goldflower")
             reward = int(round(float(reward) * (1.0 + gold_bonus)))
@@ -1417,6 +1520,10 @@ func _refresh_pet_visuals() -> void:
         _make_pet_model(pet_visual_root, "cat", Vector3(3.0, 0.0, -2.5), cat_count)
     if dragon_count > 0:
         _make_pet_model(pet_visual_root, "dragon", Vector3(0.0, 0.0, 4.0), dragon_count)
+    if alchemist_count > 0:
+        _make_pet_model(pet_visual_root, "alchemist", Vector3(2.0, 0.0, 3.0), alchemist_count)
+    if alchemist_count > 0:
+        _make_pet_model(pet_visual_root, "alchemist", Vector3(2.0, 0.0, 3.0), alchemist_count)
     for pet in pet_visual_root.get_children():
         pet_wander_targets[pet.name] = pet.global_position
         pet_idle_timers[pet.name] = randf_range(1.0, 4.0)
@@ -1465,7 +1572,7 @@ func _update_pet_wander(delta: float) -> void:
 func _make_pet_model(parent: Node3D, pet_type: String, offset: Vector3, amount: int) -> void:
     var pet := Node3D.new()
     pet.position = player.global_position + offset
-    pet.name = "DogPet" if pet_type == "dog" else ("CatPet" if pet_type == "cat" else "DragonPet")
+    pet.name = "DogPet" if pet_type == "dog" else ("CatPet" if pet_type == "cat" else ("DragonPet" if pet_type == "dragon" else "AlchemistPet"))
     parent.add_child(pet)
     var body := MeshInstance3D.new()
     var body_mesh := SphereMesh.new()
@@ -1474,14 +1581,14 @@ func _make_pet_model(parent: Node3D, pet_type: String, offset: Vector3, amount: 
     body.mesh = body_mesh
     body.position.y = 0.43 if pet_type != "dragon" else 0.75
     body.scale = Vector3(1.15, 0.85, 0.85) if pet_type != "dragon" else Vector3(3.2, 1.35, 1.45)
-    body.material_override = _mat(Color(0.66, 0.39, 0.20) if pet_type == "dog" else (Color(0.68, 0.70, 0.75) if pet_type == "cat" else Color(0.78, 0.20, 0.08)))
+    body.material_override = _mat(Color(0.66, 0.39, 0.20) if pet_type == "dog" else (Color(0.68, 0.70, 0.75) if pet_type == "cat" else (Color(0.78, 0.20, 0.08) if pet_type == "dragon" else Color(0.20, 0.62, 0.34))))
     pet.add_child(body)
     var head := MeshInstance3D.new()
     var head_mesh := SphereMesh.new()
     head_mesh.radius = 0.28 if pet_type != "dragon" else 0.62
     head.mesh = head_mesh
     head.position = Vector3(0, 0.83, -0.22) if pet_type != "dragon" else Vector3(0, 1.0, -2.0)
-    head.material_override = _mat(Color(0.75, 0.48, 0.28) if pet_type == "dog" else (Color(0.78, 0.80, 0.84) if pet_type == "cat" else Color(0.95, 0.32, 0.08)))
+    head.material_override = _mat(Color(0.75, 0.48, 0.28) if pet_type == "dog" else (Color(0.78, 0.80, 0.84) if pet_type == "cat" else (Color(0.95, 0.32, 0.08) if pet_type == "dragon" else Color(0.94, 0.78, 0.30))))
     pet.add_child(head)
     for side in [-1.0, 1.0]:
         var ear := MeshInstance3D.new()
@@ -1593,6 +1700,7 @@ func _show_shop_tab(show_seeds: bool) -> void:
     shop_upgrade_panel.visible = not show_seeds
     shop_cosmetic_panel.hide()
     shop_item_panel.hide()
+    alchemist_shop_panel.hide()
     _update_shop_labels()
 
 
@@ -1601,6 +1709,7 @@ func _show_cosmetics_tab() -> void:
     shop_upgrade_panel.hide()
     shop_cosmetic_panel.show()
     shop_item_panel.hide()
+    alchemist_shop_panel.hide()
     _update_shop_labels()
 
 
@@ -1609,7 +1718,225 @@ func _show_items_tab() -> void:
     shop_upgrade_panel.hide()
     shop_cosmetic_panel.hide()
     shop_item_panel.show()
+    alchemist_shop_panel.hide()
     _update_shop_labels()
+
+
+func _show_alchemist_tab() -> void:
+    shop_seed_panel.hide()
+    shop_upgrade_panel.hide()
+    shop_cosmetic_panel.hide()
+    shop_item_panel.hide()
+    alchemist_shop_panel.show()
+    _update_shop_labels()
+
+
+
+func _buy_alchemist() -> void:
+    if alchemist_count > 0:
+        _say("Алхимик уже куплен!")
+        return
+    if coins < 15000:
+        _say("Не хватает монет! Алхимик стоит 15 000.")
+        return
+    coins -= 15000
+    alchemist_count = 1
+    alchemist_timer = 0.0
+    _refresh_pet_visuals()
+    _update_hud()
+    _update_shop_labels()
+    _save_game(false)
+    _say("🧪 Алхимик нанят! Первое случайное зелье появится через 60 секунд.")
+
+
+func _potion_catalog() -> Array[Dictionary]:
+    return [
+        {"id":"speed","name":"Скорость","icon":"⚡","duration":30.0,"desc":"Бег ×2 на 30 секунд."},
+        {"id":"jump","name":"Суперпрыжок","icon":"🦘","duration":30.0,"desc":"Усиленный прыжок на 30 секунд."},
+        {"id":"magnet","name":"Магнит","icon":"🧲","duration":45.0,"desc":"Собирает готовые доступные плоды. Незрелые и заблокированные растения не трогает."},
+        {"id":"luck","name":"Удача","icon":"🍀","duration":60.0,"desc":"Небольшой бонус к шансам мутаций на 60 секунд."},
+        {"id":"invisible","name":"Невидимость","icon":"👻","duration":20.0,"desc":"Персонаж становится невидимым на 20 секунд."},
+        {"id":"giant","name":"Гигант","icon":"🗿","duration":30.0,"desc":"Персонаж увеличивается в 2 раза на 30 секунд."},
+        {"id":"tiny","name":"Миниатюра","icon":"🐜","duration":30.0,"desc":"Персонаж уменьшается в 2 раза на 30 секунд."},
+        {"id":"feather","name":"Лёгкость","icon":"🪶","duration":30.0,"desc":"Падение замедляется на 30 секунд."},
+        {"id":"turbo","name":"Турбо","icon":"💨","duration":10.0,"desc":"Бег ×3 на 10 секунд."},
+        {"id":"double","name":"Двойной сбор","icon":"🍎","duration":30.0,"desc":"Собранные плоды дают ×2 монет на 30 секунд."},
+        {"id":"rainbow","name":"Радуга","icon":"🌈","duration":60.0,"desc":"Радужное сияние вокруг персонажа на 60 секунд."},
+        {"id":"ice","name":"Ледяной след","icon":"❄️","duration":30.0,"desc":"Оставляет ледяной след на 30 секунд."},
+        {"id":"fire_aura","name":"Огненная аура","icon":"🔥","duration":30.0,"desc":"Огненное свечение вокруг персонажа на 30 секунд."},
+        {"id":"moon","name":"Лунная гравитация","icon":"🌙","duration":30.0,"desc":"Прыжки выше, падение медленнее на 30 секунд."},
+        {"id":"teleport","name":"Телепорт","icon":"🌀","duration":0.0,"desc":"Перемещает в случайную точку сада."},
+        {"id":"golden","name":"Золотое прикосновение","icon":"🟡","duration":0.0,"desc":"Следующий собранный плод получает ×5 к награде."},
+        {"id":"ghost","name":"Призрачный режим","icon":"🫥","duration":45.0,"desc":"Персонаж становится полупрозрачным на 45 секунд."},
+        {"id":"electricity","name":"Электричество","icon":"⚡","duration":30.0,"desc":"Электрические искры вокруг персонажа на 30 секунд."},
+        {"id":"slow_world","name":"Замедление мира","icon":"⏳","duration":15.0,"desc":"Рост растений временно замедляется на 15 секунд."},
+        {"id":"chaos","name":"Хаос","icon":"🎲","duration":20.0,"desc":"Запускает случайное временное усиление на 20 секунд."},
+        {"id":"flight","name":"Полёт","icon":"🪽","duration":5.0,"desc":"Свободный полёт на 5 секунд. Направление задаётся стиком."},
+        {"id":"electric_chair","name":"Электрический стул","icon":"⚡","duration":0.0,"desc":"50% — комичный электрический эффект; 50% — гроза с молнией и мутацией Шокированный ×20."},
+        {"id":"roblox","name":"Roblox","icon":"🟠","duration":30.0,"desc":"На 30 секунд появляется кнопка Ретро-луч. Попадание по плоду даёт Ретро ×40."}
+    ]
+
+
+func _give_random_potion() -> void:
+    var catalog := _potion_catalog()
+    var potion: Dictionary = catalog[randi() % catalog.size()]
+    var potion_id := str(potion["id"])
+    if not potion_inventory.has(potion_id) and potion_inventory.size() >= 8:
+        _say("🧪 Алхимик приготовил %s, но инвентарь полон!" % potion["name"])
+        return
+    potion_inventory[potion_id] = int(potion_inventory.get(potion_id, 0)) + 1
+    _refresh_potion_inventory_ui()
+    _say("🧪 Алхимик приготовил зелье «%s»!" % potion["name"])
+    _save_game(false)
+
+
+func _refresh_potion_inventory_ui() -> void:
+    if not is_instance_valid(potion_status_label):
+        return
+    var ids: Array = potion_inventory.keys()
+    ids.sort()
+    var active_count := 0
+    for button_index in range(potion_slot_buttons.size()):
+        var slot_button := potion_slot_buttons[button_index]
+        if button_index < ids.size():
+            var potion_id := str(ids[button_index])
+            var amount := int(potion_inventory.get(potion_id, 0))
+            var info: Dictionary = {}
+            for entry in _potion_catalog():
+                if str(entry["id"]) == potion_id:
+                    info = entry
+                    break
+            slot_button.text = "%s\n×%d" % [str(info.get("icon", "🧪")), amount]
+            slot_button.tooltip_text = str(info.get("name", potion_id)) + ": " + str(info.get("desc", ""))
+            slot_button.disabled = amount <= 0
+            active_count += amount
+        else:
+            slot_button.text = "—"
+            slot_button.tooltip_text = ""
+            slot_button.disabled = true
+    potion_status_label.text = "🧪 Зелья: %d шт. · Нажми ячейку, чтобы выпить" % active_count
+
+
+func _use_potion_slot(slot_index: int) -> void:
+    var ids: Array = potion_inventory.keys()
+    ids.sort()
+    if slot_index < 0 or slot_index >= ids.size():
+        return
+    var potion_id := str(ids[slot_index])
+    if int(potion_inventory.get(potion_id, 0)) <= 0:
+        return
+    potion_inventory[potion_id] = int(potion_inventory[potion_id]) - 1
+    if int(potion_inventory[potion_id]) <= 0:
+        potion_inventory.erase(potion_id)
+    var info: Dictionary = {}
+    for entry in _potion_catalog():
+        if str(entry["id"]) == potion_id:
+            info = entry
+            break
+    var duration := float(info.get("duration", 0.0))
+    if duration > 0.0:
+        potion_effect_timers[potion_id] = float(potion_effect_timers.get(potion_id, 0.0)) + duration
+    match potion_id:
+        "teleport":
+            player.global_position = Vector3(randf_range(-18.0, 18.0), 0.8, randf_range(-17.0, 17.0))
+        "electric_chair":
+            if randf() < 0.5:
+                _say("⚡ Комичный электрический эффект! Вокруг персонажа вспыхнули искры.")
+            else:
+                _trigger_potion_thunder()
+        "chaos":
+            var choices := ["speed","jump","magnet","luck","rainbow","ice","fire_aura","electricity","flight"]
+            var chosen := str(choices[randi() % choices.size()])
+            potion_effect_timers[chosen] = float(potion_effect_timers.get(chosen, 0.0)) + 20.0
+            _say("🎲 Хаос! Выпало усиление: %s на 20 секунд." % chosen)
+        "roblox":
+            _say("🟠 Roblox! К тебе подбежал кубический помощник и выдал игрушечный ретро-излучатель. Нажми «Ретро-луч» рядом с плодом!")
+        "golden":
+            potion_effect_timers["golden"] = maxf(float(potion_effect_timers.get("golden", 0.0)), 300.0)
+            _say("🟡 Золотое прикосновение: следующий плод даст ×5 монет.")
+        "flight":
+            _say("🪽 Полёт активирован на 5 секунд!")
+        "magnet":
+            _say("🧲 Магнит включён! Он собирает только созревшие и незаблокированные плоды.")
+        _:
+            _say("🧪 Зелье «%s»: %s" % [str(info.get("name", "Неизвестно")), str(info.get("desc", ""))])
+    if potion_id == "invisible":
+        player.visible = false
+    elif potion_id == "ghost":
+        player.visible = true
+        player.modulate = Color(0.65, 0.85, 1.0, 0.45)
+    _refresh_potion_inventory_ui()
+    _save_game(false)
+
+
+func _potion_magnet_tick() -> void:
+    if not is_instance_valid(player):
+        return
+    for plot in plots:
+        if not bool(plot.get("planted", false)) or not bool(plot.get("ripe", false)) or bool(plot.get("locked", false)):
+            continue
+        if player.global_position.distance_to(plot["root"].global_position) > 9.0:
+            continue
+        var crop_data := _crop_info(str(plot["kind"]), plot.get("mutation", []))
+        var reward := int(crop_data["price"])
+        if potion_effect_timers.get("double", 0.0) > 0.0:
+            reward *= 2
+        if potion_effect_timers.get("golden", 0.0) > 0.0:
+            reward *= 5
+            potion_effect_timers["golden"] = 0.0
+        var crop_name := str(crop_data["name"])
+        plant_index[crop_name] = int(plant_index.get(crop_name, 0)) + 1
+        coins += reward
+        _clear_plot_crop(plot)
+        _say("🧲 Магнит притянул %s! +%d монет." % [crop_name, reward])
+        _update_hud()
+        _update_shop_labels()
+
+
+func _trigger_potion_thunder() -> void:
+    var targets: Array = []
+    for plot in plots:
+        if bool(plot.get("planted", false)):
+            targets.append(plot)
+    if targets.is_empty():
+        _say("🌩️ Гроза началась, но в саду пока нет растений.")
+        return
+    var target: Dictionary = targets[randi() % targets.size()]
+    var mutations: Array = target.get("mutation", [])
+    if not mutations.has("shocked"):
+        mutations.append("shocked")
+    target["mutation"] = mutations
+    _spawn_plant(target)
+    _say("🌩️ МОЛНИЯ! Растение получило мутацию «Шокированный» ×20! Даже замок не защитил его от грозы.")
+    _save_game(false)
+
+
+func _fire_retro_potion() -> void:
+    if potion_effect_timers.get("roblox", 0.0) <= 0.0:
+        return
+    var target: Dictionary = {}
+    var best_distance := 14.0
+    for plot in plots:
+        if not bool(plot.get("planted", false)) or not bool(plot.get("ripe", false)):
+            continue
+        var distance := player.global_position.distance_to(plot["root"].global_position)
+        if distance < best_distance:
+            best_distance = distance
+            target = plot
+    if target.is_empty():
+        _say("🟠 Подойди поближе к созревшему плоду, чтобы попасть ретро-лучом.")
+        return
+    var mutations: Array = target.get("mutation", [])
+    if not mutations.has("retro"):
+        mutations.append("retro")
+    target["mutation"] = mutations
+    _spawn_plant(target)
+    _say("🟠 Попадание! Плод стал оранжевым и получил мутацию «Ретро» ×40.")
+    _save_game(false)
+
+
+func _refresh_potion_inventory_ui_placeholder() -> void:
+    pass
 
 
 func _update_cosmetic_labels() -> void:
@@ -1706,6 +2033,9 @@ func _update_shop_labels() -> void:
         race_track_shop_button.text = "🏁 Гоночная трасса — куплено" if race_track_purchased else "🏎️ Купить гоночную трассу — 2 500 монет"
         race_track_shop_button.disabled = race_track_purchased or not playground_purchased
     _update_cosmetic_labels()
+    if is_instance_valid(alchemist_shop_button):
+        alchemist_shop_button.text = "🧪 Алхимик — куплен" if alchemist_count > 0 else "Купить алхимика — 15 000 монет"
+        alchemist_shop_button.disabled = alchemist_count > 0
     var prices := [100, 200, 350, 550]
     var bed_status := ""
     if extra_bed_tier >= prices.size():
@@ -2241,6 +2571,8 @@ func _crop_info(kind: String, mutation: Variant = []) -> Dictionary:
     var result: Dictionary = crops.get(kind, {"name": "Неизвестный фрукт", "price": 1}).duplicate()
     var mutation_data := {
         "fire": {"name": "Огненный", "multiplier": 7.0},
+        "shocked": {"name": "Шокированный", "multiplier": 20.0},
+        "retro": {"name": "Ретро", "multiplier": 40.0},
         "gold": {"name": "Золотой", "multiplier": 1.25},
         "diamond": {"name": "Алмазный", "multiplier": 2.0},
         "big": {"name": "Большой", "multiplier": 1.5},
@@ -3074,7 +3406,7 @@ func _save_game(show_message: bool = true) -> void:
     var player_position := [0.0, 0.0, 0.0]
     if is_instance_valid(player):
         player_position = [player.global_position.x, player.global_position.y, player.global_position.z]
-    var data := {"version": 1, "coins": coins, "seeds": seeds, "dog_count": dog_count, "cat_count": cat_count, "dragon_count": dragon_count, "playground_purchased": playground_purchased, "race_track_purchased": race_track_purchased, "lock_item_count": lock_item_count, "extra_bed_tier": extra_bed_tier, "growth_speed_tier": growth_speed_tier, "wizard_hat_purchased": wizard_hat_purchased, "palm_hoodie_purchased": palm_hoodie_purchased, "wizard_hat_equipped": wizard_hat_equipped, "palm_hoodie_equipped": palm_hoodie_equipped, "plant_index": plant_index, "recent_rolls": recent_rolls, "player_position": player_position, "plots": saved_plots}
+    var data := {"version": 1, "coins": coins, "seeds": seeds, "dog_count": dog_count, "cat_count": cat_count, "dragon_count": dragon_count, "alchemist_count": alchemist_count, "potion_inventory": potion_inventory, "playground_purchased": playground_purchased, "race_track_purchased": race_track_purchased, "lock_item_count": lock_item_count, "extra_bed_tier": extra_bed_tier, "growth_speed_tier": growth_speed_tier, "wizard_hat_purchased": wizard_hat_purchased, "palm_hoodie_purchased": palm_hoodie_purchased, "wizard_hat_equipped": wizard_hat_equipped, "palm_hoodie_equipped": palm_hoodie_equipped, "plant_index": plant_index, "recent_rolls": recent_rolls, "player_position": player_position, "plots": saved_plots}
     var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
     if file == null:
         if show_message:
@@ -3104,6 +3436,8 @@ func _load_game() -> void:
     dog_count = maxi(int(parsed.get("dog_count", 0)), 0)
     cat_count = maxi(int(parsed.get("cat_count", 0)), 0)
     dragon_count = maxi(int(parsed.get("dragon_count", 0)), 0)
+    alchemist_count = maxi(int(parsed.get("alchemist_count", 0)), 0)
+    potion_inventory = parsed.get("potion_inventory", {}) if parsed.get("potion_inventory", {}) is Dictionary else {}
     playground_purchased = bool(parsed.get("playground_purchased", false))
     race_track_purchased = bool(parsed.get("race_track_purchased", false))
     if is_instance_valid(playground_root):
