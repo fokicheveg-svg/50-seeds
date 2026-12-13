@@ -143,6 +143,8 @@ var dragon_count := 0
 var dog_timer := 0.0
 var cat_timer := 0.0
 var dragon_timer := 0.0
+var pet_food_boosts: Dictionary = {}
+var feed_dialog: Window
 var pet_visual_root: Node3D
 var pet_wander_targets: Dictionary = {}
 var pet_idle_timers: Dictionary = {}
@@ -171,10 +173,11 @@ func _ready() -> void:
     _refresh_pet_visuals()
     _update_hud()
 
-func _pet_cooldown(base_seconds: float, pet_count: int) -> float:
+func _pet_cooldown(base_seconds: float, pet_count: int, pet_kind: String) -> float:
     var duplicate_count := maxi(pet_count - 1, 0)
     var reduction := minf(float(duplicate_count) * 0.10, 0.50)
-    return base_seconds * (1.0 - reduction)
+    var food_multiplier := 0.8 if float(pet_food_boosts.get(pet_kind, 0.0)) > 0.0 else 1.0
+    return base_seconds * (1.0 - reduction) * food_multiplier
 
 
 func _pet_upgrade_text(pet_count: int) -> String:
@@ -189,19 +192,21 @@ func _process(delta: float) -> void:
         if autosave_elapsed >= AUTOSAVE_INTERVAL:
             autosave_elapsed = 0.0
             _save_game(false)
+    for pet_kind in pet_food_boosts.keys():
+        pet_food_boosts[pet_kind] = maxf(float(pet_food_boosts[pet_kind]) - delta, 0.0)
     if dog_count > 0:
         dog_timer += delta
-        if dog_timer >= _pet_cooldown(20.0, dog_count):
+        if dog_timer >= _pet_cooldown(20.0, dog_count, "dog"):
             dog_timer = 0.0
             _dog_collect_random_fruit()
     if cat_count > 0:
         cat_timer += delta
-        if cat_timer >= _pet_cooldown(30.0, cat_count):
+        if cat_timer >= _pet_cooldown(30.0, cat_count, "cat"):
             cat_timer = 0.0
             _cat_apply_random_mutation()
     if dragon_count > 0:
         dragon_timer += delta
-        if dragon_timer >= _pet_cooldown(50.0, dragon_count):
+        if dragon_timer >= _pet_cooldown(50.0, dragon_count, "dragon"):
             dragon_timer = 0.0
             _dragon_roar_fire()
     _update_pet_wander(delta)
@@ -540,7 +545,7 @@ func _make_plot(pos: Vector3, index: int) -> void:
     plots.append({
         "root": plot_root, "planted": false, "ripe": false,
         "growth": 0.0, "plant": null, "index": index,
-        "watered": false, "kind": "", "mutation": "", "water_outline": null, "locked": false
+        "watered": false, "kind": "", "mutation": "", "water_outline": null, "locked": false, "food_bowl": false, "bowl_visual": null
     })
     # Blue glowing border appears after this bed is watered.
     var outline := Node3D.new()
@@ -1008,6 +1013,9 @@ func _interact() -> void:
     if bool(plot.get("locked", false)):
         _say("🔒 Это растение заблокировано и его нельзя собрать.")
         return
+    if bool(plot.get("food_bowl", false)):
+        _show_pet_feed_choice(plot)
+        return
     if not plot["planted"]:
         if seeds <= 0:
             _say("Семена закончились! Собери урожай и купи новые.")
@@ -1140,6 +1148,10 @@ func _interact() -> void:
         if is_instance_valid(plot["water_outline"]):
             plot["water_outline"].visible = false
         _spawn_plant(plot)
+        if crop_rng.randf() < 0.03:
+            plot["food_bowl"] = true
+            _make_food_bowl(plot)
+            _say("🥣 Появилась миска с угощением! Нажми «Собрать», чтобы выбрать питомца.")
         _play_sfx("plant")
         _say("Семя посажено! Поливай его и подожди немного.")
     elif plot["ripe"]:
@@ -1202,7 +1214,91 @@ func _interact() -> void:
         _say("Растение ещё растёт. Не забывай поливать!")
 
 
+func _make_food_bowl(plot: Dictionary) -> void:
+    var old_bowl = plot.get("bowl_visual")
+    if is_instance_valid(old_bowl):
+        old_bowl.queue_free()
+    var bowl := Node3D.new()
+    bowl.name = "PetFoodBowl"
+    bowl.position = Vector3(0.0, 0.18, 1.05)
+    var dish := MeshInstance3D.new()
+    var dish_mesh := CylinderMesh.new()
+    dish_mesh.top_radius = 0.42
+    dish_mesh.bottom_radius = 0.30
+    dish_mesh.height = 0.16
+    dish.mesh = dish_mesh
+    dish.material_override = _mat(Color(0.25, 0.72, 1.0))
+    bowl.add_child(dish)
+    var food := MeshInstance3D.new()
+    var food_mesh := SphereMesh.new()
+    food_mesh.radius = 0.22
+    food_mesh.height = 0.16
+    food.mesh = food_mesh
+    food.position.y = 0.12
+    food.material_override = _mat(Color(1.0, 0.72, 0.18))
+    bowl.add_child(food)
+    plot["root"].add_child(bowl)
+    plot["bowl_visual"] = bowl
+
+
+func _show_pet_feed_choice(plot: Dictionary) -> void:
+    if is_instance_valid(feed_dialog):
+        feed_dialog.queue_free()
+    feed_dialog = Window.new()
+    feed_dialog.title = "Кому дать угощение?"
+    feed_dialog.size = Vector2i(360, 280)
+    feed_dialog.unresizable = true
+    var panel := VBoxContainer.new()
+    panel.add_theme_constant_override("separation", 10)
+    feed_dialog.add_child(panel)
+    var title := Label.new()
+    title.text = "Выбери питомца для кормления:"
+    panel.add_child(title)
+    if dog_count > 0:
+        var dog_button := Button.new()
+        dog_button.text = "🐶 Покормить собаку"
+        dog_button.pressed.connect(func(): _feed_pet("dog", plot))
+        panel.add_child(dog_button)
+    if cat_count > 0:
+        var cat_button := Button.new()
+        cat_button.text = "🐱 Покормить кошку"
+        cat_button.pressed.connect(func(): _feed_pet("cat", plot))
+        panel.add_child(cat_button)
+    if dragon_count > 0:
+        var dragon_button := Button.new()
+        dragon_button.text = "🐉 Покормить дракона"
+        dragon_button.pressed.connect(func(): _feed_pet("dragon", plot))
+        panel.add_child(dragon_button)
+    var cancel_button := Button.new()
+    cancel_button.text = "Отмена"
+    cancel_button.pressed.connect(func(): feed_dialog.hide())
+    panel.add_child(cancel_button)
+    add_child(feed_dialog)
+    feed_dialog.popup_centered()
+
+
+func _feed_pet(kind: String, plot: Dictionary) -> void:
+    if not bool(plot.get("food_bowl", false)):
+        return
+    plot["food_bowl"] = false
+    var bowl = plot.get("bowl_visual")
+    if is_instance_valid(bowl):
+        bowl.queue_free()
+    plot["bowl_visual"] = null
+    pet_food_boosts[kind] = 60.0
+    if is_instance_valid(feed_dialog):
+        feed_dialog.hide()
+    var pet_name := "собаку" if kind == "dog" else ("кошку" if kind == "cat" else "дракона")
+    _save_game(false)
+    _say("🥣 Ты покормил %s! Перезарядка его способности снижена ещё на 20%% на 1 минуту." % pet_name)
+
+
 func _clear_plot_crop(plot: Dictionary) -> void:
+    var bowl = plot.get("bowl_visual")
+    if is_instance_valid(bowl):
+        bowl.queue_free()
+    plot["bowl_visual"] = null
+    plot["food_bowl"] = false
     plot["planted"] = false
     plot["ripe"] = false
     plot["growth"] = 0.0
@@ -2974,7 +3070,7 @@ func _set_autosave_enabled(enabled: bool) -> void:
 func _save_game(show_message: bool = true) -> void:
     var saved_plots: Array[Dictionary] = []
     for plot in plots:
-        saved_plots.append({"planted": bool(plot["planted"]), "ripe": bool(plot["ripe"]), "growth": float(plot["growth"]), "watered": bool(plot["watered"]), "kind": str(plot["kind"]), "mutation": plot["mutation"] if plot["mutation"] is Array else [], "locked": bool(plot.get("locked", false))})
+        saved_plots.append({"planted": bool(plot["planted"]), "ripe": bool(plot["ripe"]), "growth": float(plot["growth"]), "watered": bool(plot["watered"]), "kind": str(plot["kind"]), "mutation": plot["mutation"] if plot["mutation"] is Array else [], "locked": bool(plot.get("locked", false)), "food_bowl": bool(plot.get("food_bowl", false))})
     var player_position := [0.0, 0.0, 0.0]
     if is_instance_valid(player):
         player_position = [player.global_position.x, player.global_position.y, player.global_position.z]
@@ -3058,10 +3154,13 @@ func _load_game() -> void:
         plot["kind"] = str(saved.get("kind", ""))
         plot["mutation"] = saved.get("mutation", []) if saved.get("mutation", []) is Array else []
         plot["locked"] = bool(saved.get("locked", false))
+        plot["food_bowl"] = bool(saved.get("food_bowl", false))
         if is_instance_valid(plot.get("water_outline")):
             plot["water_outline"].visible = plot["watered"]
         if plot["planted"] and not plot["kind"].is_empty():
             _spawn_plant(plot)
+            if bool(plot.get("food_bowl", false)):
+                _make_food_bowl(plot)
             if plot["ripe"] or plot["growth"] >= GROW_SECONDS:
                 plot["ripe"] = true
                 _set_plant_look(plot, true)
