@@ -145,6 +145,9 @@ var pet_visual_root: Node3D
 var pet_wander_targets: Dictionary = {}
 var pet_idle_timers: Dictionary = {}
 var playground_purchased := false
+var race_track_purchased := false
+var race_track_shop_button: Button
+var playground_shop_button: Button
 var playground_root: Node3D
 var playground_wheel: Node3D
 var playground_carousel: Node3D
@@ -741,10 +744,14 @@ func _make_ui() -> void:
     unlock_item_button.custom_minimum_size = Vector2(0, 54)
     unlock_item_button.pressed.connect(_use_unlock_item)
     shop_item_panel.add_child(unlock_item_button)
-    var playground_button := Button.new()
-    playground_button.custom_minimum_size = Vector2(0, 58)
-    playground_button.pressed.connect(_buy_playground)
-    shop_item_panel.add_child(playground_button)
+    playground_shop_button = Button.new()
+    playground_shop_button.custom_minimum_size = Vector2(0, 58)
+    playground_shop_button.pressed.connect(_buy_playground)
+    shop_item_panel.add_child(playground_shop_button)
+    race_track_shop_button = Button.new()
+    race_track_shop_button.custom_minimum_size = Vector2(0, 58)
+    race_track_shop_button.pressed.connect(_buy_race_track)
+    shop_item_panel.add_child(race_track_shop_button)
     shop_item_panel.hide()
 
     var shop_close_button := Button.new()
@@ -1423,10 +1430,12 @@ func _update_shop_labels() -> void:
     if is_instance_valid(unlock_item_button):
         unlock_item_button.text = ("Отменить разблокировку" if unlock_mode_active else "🔓 Использовать замок для разблокировки")
         unlock_item_button.disabled = lock_item_count <= 0
-    var playground_button := shop_item_panel.get_child(shop_item_panel.get_child_count() - 1) as Button
-    if is_instance_valid(playground_button):
-        playground_button.text = "🎡 Детская площадка — куплено" if playground_purchased else "🎠 Купить детскую площадку — 1 500 монет"
-        playground_button.disabled = playground_purchased
+    if is_instance_valid(playground_shop_button):
+        playground_shop_button.text = "🎡 Детская площадка — куплено" if playground_purchased else "🎠 Купить детскую площадку — 1 500 монет"
+        playground_shop_button.disabled = playground_purchased
+    if is_instance_valid(race_track_shop_button):
+        race_track_shop_button.text = "🏁 Гоночная трасса — куплено" if race_track_purchased else "🏎️ Купить гоночную трассу — 2 500 монет"
+        race_track_shop_button.disabled = race_track_purchased or not playground_purchased
     _update_cosmetic_labels()
     var prices := [100, 200, 350, 550]
     var bed_status := ""
@@ -1476,6 +1485,24 @@ func _try_sit_playground() -> bool:
     return true
 
 
+func _buy_race_track() -> void:
+    if race_track_purchased:
+        _say("Гоночная трасса уже куплена!")
+        return
+    if not playground_purchased:
+        _say("Сначала нужна детская площадка.")
+        return
+    if coins < 2500:
+        _say("Не хватает монет! Для гоночной трассы нужно 2 500.")
+        return
+    coins -= 2500
+    race_track_purchased = true
+    _build_race_track()
+    _update_shop_labels()
+    _update_hud()
+    _save_game(false)
+    _say("🏁 Гоночная трасса куплена! Теперь можно устраивать заезды и прыгать с трамплина.")
+
 func _buy_playground() -> void:
     if playground_purchased:
         _say("Детская площадка уже куплена!")
@@ -1491,6 +1518,26 @@ func _buy_playground() -> void:
     _save_game(false)
     _say("🎡 Детская площадка построена на дальнем краю карты!")
 
+
+func _build_race_track() -> void:
+    if not race_track_purchased or not is_instance_valid(playground_root):
+        return
+    if playground_root.has_node("RaceTrackBack"):
+        return
+    # Гоночная трасса проходит по периметру острова.
+    var track_color := Color(0.16, 0.17, 0.20)
+    _box(playground_root, Vector3(0, 0.58, -10.0), Vector3(22.0, 0.16, 3.0), track_color, true, "RaceTrackBack")
+    _box(playground_root, Vector3(0, 0.58, 10.0), Vector3(22.0, 0.16, 3.0), track_color, true, "RaceTrackFront")
+    _box(playground_root, Vector3(-12.0, 0.58, 0.0), Vector3(3.0, 0.16, 17.0), track_color, true, "RaceTrackLeft")
+    _box(playground_root, Vector3(12.0, 0.58, 0.0), Vector3(3.0, 0.16, 17.0), track_color, true, "RaceTrackRight")
+    # Полосы-разметка на прямых участках.
+    for x in range(-9, 10, 3):
+        _box(playground_root, Vector3(float(x), 0.675, -10.0), Vector3(1.0, 0.025, 0.12), Color(0.95, 0.95, 0.88), false, "TrackMark")
+        _box(playground_root, Vector3(float(x), 0.675, 10.0), Vector3(1.0, 0.025, 0.12), Color(0.95, 0.95, 0.88), false, "TrackMark")
+    # Небольшой трамплин на дальней прямой.
+    var ramp := _box(playground_root, Vector3(0.0, 1.0, 10.0), Vector3(4.0, 0.28, 3.2), Color(0.95, 0.42, 0.12), true, "RaceRamp")
+    ramp.rotation.x = -0.22
+    
 
 func _build_playground() -> void:
     if is_instance_valid(playground_root):
@@ -1533,19 +1580,6 @@ func _build_playground() -> void:
         _box(cabin, Vector3(0, 0.18, 0.28), Vector3(1.35, 0.22, 0.72), Color(0.22, 0.16, 0.12), true, "FerrisSeat")
     for side in [-1.0, 1.0]:
         _box(playground_root, Vector3(-7.0 + side * 0.65, 4.2, -3.0), Vector3(0.22, 5.8, 0.22), Color(0.42, 0.42, 0.48), false, "WheelSupport")
-    # Гоночная трасса проходит по периметру острова.
-    var track_color := Color(0.16, 0.17, 0.20)
-    _box(playground_root, Vector3(0, 0.58, -10.0), Vector3(22.0, 0.16, 3.0), track_color, true, "RaceTrackBack")
-    _box(playground_root, Vector3(0, 0.58, 10.0), Vector3(22.0, 0.16, 3.0), track_color, true, "RaceTrackFront")
-    _box(playground_root, Vector3(-12.0, 0.58, 0.0), Vector3(3.0, 0.16, 17.0), track_color, true, "RaceTrackLeft")
-    _box(playground_root, Vector3(12.0, 0.58, 0.0), Vector3(3.0, 0.16, 17.0), track_color, true, "RaceTrackRight")
-    # Полосы-разметка на прямых участках.
-    for x in range(-9, 10, 3):
-        _box(playground_root, Vector3(float(x), 0.675, -10.0), Vector3(1.0, 0.025, 0.12), Color(0.95, 0.95, 0.88), false, "TrackMark")
-        _box(playground_root, Vector3(float(x), 0.675, 10.0), Vector3(1.0, 0.025, 0.12), Color(0.95, 0.95, 0.88), false, "TrackMark")
-    # Небольшой трамплин на дальней прямой.
-    var ramp := _box(playground_root, Vector3(0.0, 1.0, 10.0), Vector3(4.0, 0.28, 3.2), Color(0.95, 0.42, 0.12), true, "RaceRamp")
-    ramp.rotation.x = -0.22
     # Радужная машинка с простым 3D-кузовом и четырьмя колёсами.
     rainbow_car = Node3D.new()
     rainbow_car.name = "RainbowRaceCar"
@@ -2511,7 +2545,7 @@ func _save_game(show_message: bool = true) -> void:
     var player_position := [0.0, 0.0, 0.0]
     if is_instance_valid(player):
         player_position = [player.global_position.x, player.global_position.y, player.global_position.z]
-    var data := {"version": 1, "coins": coins, "seeds": seeds, "dog_count": dog_count, "cat_count": cat_count, "playground_purchased": playground_purchased, "lock_item_count": lock_item_count, "extra_bed_tier": extra_bed_tier, "growth_speed_tier": growth_speed_tier, "wizard_hat_purchased": wizard_hat_purchased, "palm_hoodie_purchased": palm_hoodie_purchased, "wizard_hat_equipped": wizard_hat_equipped, "palm_hoodie_equipped": palm_hoodie_equipped, "plant_index": plant_index, "recent_rolls": recent_rolls, "player_position": player_position, "plots": saved_plots}
+    var data := {"version": 1, "coins": coins, "seeds": seeds, "dog_count": dog_count, "cat_count": cat_count, "playground_purchased": playground_purchased, "race_track_purchased": race_track_purchased, "lock_item_count": lock_item_count, "extra_bed_tier": extra_bed_tier, "growth_speed_tier": growth_speed_tier, "wizard_hat_purchased": wizard_hat_purchased, "palm_hoodie_purchased": palm_hoodie_purchased, "wizard_hat_equipped": wizard_hat_equipped, "palm_hoodie_equipped": palm_hoodie_equipped, "plant_index": plant_index, "recent_rolls": recent_rolls, "player_position": player_position, "plots": saved_plots}
     var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
     if file == null:
         if show_message:
@@ -2541,6 +2575,7 @@ func _load_game() -> void:
     dog_count = maxi(int(parsed.get("dog_count", 0)), 0)
     cat_count = maxi(int(parsed.get("cat_count", 0)), 0)
     playground_purchased = bool(parsed.get("playground_purchased", false))
+    race_track_purchased = bool(parsed.get("race_track_purchased", false))
     if is_instance_valid(playground_root):
         playground_root.queue_free()
         playground_root = null
@@ -2548,6 +2583,8 @@ func _load_game() -> void:
         playground_carousel = null
     if playground_purchased:
         _build_playground()
+        if race_track_purchased:
+            _build_race_track()
     dog_timer = 0.0
     cat_timer = 0.0
     lock_mode_active = false
