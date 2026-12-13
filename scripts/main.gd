@@ -148,6 +148,7 @@ var playground_purchased := false
 var playground_root: Node3D
 var playground_wheel: Node3D
 var playground_carousel: Node3D
+var sitting_seat: Node3D
 var save_dialog: Window
 var autosave_checkbox: CheckBox
 const SAVE_PATH := "user://save_slot_1.json"
@@ -196,6 +197,14 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
     if player == null:
         return
+    if is_instance_valid(sitting_seat):
+        var wants_move := move_input.length() > 0.15 or Input.is_action_pressed("move_forward") or Input.is_action_pressed("move_back") or Input.is_action_pressed("move_left") or Input.is_action_pressed("move_right")
+        if wants_move:
+            sitting_seat = null
+        else:
+            player.global_position = sitting_seat.global_position + Vector3(0, 0.85, 0)
+            player.velocity = Vector3.ZERO
+            return
     # Движение относительно направления камеры: вверх стика всегда ведёт вперёд по взгляду.
     # Берём только горизонтальные оси camera_pivot, чтобы наклон камеры вверх/вниз не влиял на движение.
     var input_dir := move_input
@@ -843,6 +852,12 @@ func _make_ui() -> void:
     layer.add_child(joystick)
 
 func _interact() -> void:
+    if is_instance_valid(sitting_seat):
+        sitting_seat = null
+        _say("Ты встал с аттракциона.")
+        return
+    if _try_sit_playground():
+        return
     var plot := _nearest_plot()
     if plot.is_empty():
         _say("Подойди поближе к грядке.")
@@ -1372,6 +1387,28 @@ func _buy_bed_upgrade() -> void:
     _update_shop_labels()
     _update_hud()
     _say("Готово! В саду появилось ещё 4 грядки.")
+
+
+func _try_sit_playground() -> bool:
+    if not playground_purchased or not is_instance_valid(playground_root) or not is_instance_valid(player):
+        return false
+    var seats := playground_root.find_children("*Seat", "MeshInstance3D", true, false)
+    var nearest: Node3D = null
+    var nearest_distance := 2.6
+    for item in seats:
+        if not item is Node3D:
+            continue
+        var distance := player.global_position.distance_to(item.global_position)
+        if distance < nearest_distance:
+            nearest_distance = distance
+            nearest = item
+    if nearest == null:
+        return false
+    sitting_seat = nearest
+    player.global_position = nearest.global_position + Vector3(0, 0.85, 0)
+    player.velocity = Vector3.ZERO
+    _say("Ты сел! Нажми «Посадить / собрать» или начни двигаться, чтобы встать.")
+    return true
 
 
 func _buy_playground() -> void:
