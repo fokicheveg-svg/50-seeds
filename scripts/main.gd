@@ -223,6 +223,10 @@ func _process(delta: float) -> void:
             _give_random_potion()
     if potion_effect_timers.get("magnet", 0.0) > 0.0:
         _potion_magnet_tick()
+    if potion_effect_timers.get("invisible", 0.0) > 0.0 and is_instance_valid(player):
+        player.visible = false
+    elif potion_effect_timers.get("ghost", 0.0) > 0.0 and is_instance_valid(player):
+        player.visible = true
     if potion_effect_timers.get("invisible", 0.0) <= 0.0 and potion_effect_timers.get("ghost", 0.0) <= 0.0 and is_instance_valid(player):
         player.visible = true
     if potion_effect_timers.get("giant", 0.0) > 0.0:
@@ -254,9 +258,10 @@ func _process(delta: float) -> void:
     var garden_growth_bonus := 1.0
     if _has_booster("crystalbush"):
         garden_growth_bonus = 1.0 + 0.20 * _get_booster_mutation_multiplier("crystalbush")
+    var potion_growth_rate := 0.35 if potion_effect_timers.get("slow_world", 0.0) > 0.0 else 1.0
     for plot in plots:
         if plot["planted"] and not plot["ripe"]:
-            plot["growth"] = minf(plot["growth"] + delta * growth_speed_multiplier * garden_growth_bonus, GROW_SECONDS)
+            plot["growth"] = minf(plot["growth"] + delta * growth_speed_multiplier * garden_growth_bonus * potion_growth_rate, GROW_SECONDS)
             if plot["growth"] >= GROW_SECONDS:
                 plot["ripe"] = true
                 _set_plant_look(plot, true)
@@ -330,9 +335,7 @@ func _physics_process(delta: float) -> void:
     player.velocity.x = direction.x * speed
     player.velocity.z = direction.z * speed
     if potion_effect_timers.get("flight", 0.0) > 0.0:
-        player.velocity.y = move_input.y * 5.0
-        if Input.is_action_just_pressed("jump"):
-            player.velocity.y = 5.0
+        player.velocity.y = 2.0
     elif not player.is_on_floor():
         var gravity_scale := 0.25 if potion_effect_timers.get("feather", 0.0) > 0.0 or potion_effect_timers.get("moon", 0.0) > 0.0 else 1.0
         player.velocity.y -= 20.0 * gravity_scale * get_physics_process_delta_time()
@@ -999,7 +1002,7 @@ func _make_ui() -> void:
     jump.anchor_bottom = 1
     jump.custom_minimum_size = Vector2(110, 58)
     jump.pressed.connect(func():
-        player.velocity.y = 6.5
+        player.velocity.y = 6.5 * (2.0 if potion_effect_timers.get("jump", 0.0) > 0.0 or potion_effect_timers.get("moon", 0.0) > 0.0 else 1.0)
         _play_sfx("jump")
     )
     layer.add_child(jump)
@@ -1522,8 +1525,6 @@ func _refresh_pet_visuals() -> void:
         _make_pet_model(pet_visual_root, "dragon", Vector3(0.0, 0.0, 4.0), dragon_count)
     if alchemist_count > 0:
         _make_pet_model(pet_visual_root, "alchemist", Vector3(2.0, 0.0, 3.0), alchemist_count)
-    if alchemist_count > 0:
-        _make_pet_model(pet_visual_root, "alchemist", Vector3(2.0, 0.0, 3.0), alchemist_count)
     for pet in pet_visual_root.get_children():
         pet_wander_targets[pet.name] = pet.global_position
         pet_idle_timers[pet.name] = randf_range(1.0, 4.0)
@@ -1864,7 +1865,7 @@ func _use_potion_slot(slot_index: int) -> void:
         player.visible = false
     elif potion_id == "ghost":
         player.visible = true
-        player.modulate = Color(0.65, 0.85, 1.0, 0.45)
+        player.visible = true
     _refresh_potion_inventory_ui()
     _save_game(false)
 
@@ -2386,6 +2387,8 @@ func _nearest_plot() -> Dictionary:
     return best
 
 func _spawn_plant(plot: Dictionary) -> void:
+    if is_instance_valid(plot.get("plant")):
+        plot["plant"].queue_free()
     var root := Node3D.new()
     plot["root"].add_child(root)
     plot["plant"] = root
@@ -2617,6 +2620,19 @@ func _apply_crop_mutation(plot: Dictionary, plant_root: Node3D) -> void:
     if mutations.has("huge"):
         mutation_label.scale = Vector3.ONE * 0.2
     plant_root.add_child(mutation_label)
+    if mutations.has("retro"):
+        for mesh_node in plant_root.find_children("*", "MeshInstance3D", true, false):
+            mesh_node.material_override = _mat(Color(1.0, 0.43, 0.08))
+        var retro_ring := MeshInstance3D.new()
+        retro_ring.name = "RetroYellowRing"
+        var retro_mesh := TorusMesh.new()
+        retro_mesh.inner_radius = 0.85
+        retro_mesh.outer_radius = 0.98
+        retro_ring.mesh = retro_mesh
+        retro_ring.position.y = 0.12
+        retro_ring.rotation.x = PI * 0.5
+        retro_ring.material_override = _mat(Color(1.0, 0.9, 0.05))
+        plant_root.add_child(retro_ring)
 
     var fruit_nodes: Array[MeshInstance3D] = []
     _find_mutation_fruits(plant_root, fruit_nodes)
