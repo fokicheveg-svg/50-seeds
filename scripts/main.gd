@@ -1037,8 +1037,18 @@ func _interact() -> void:
                     plot["kind"] = "absolute"
             else:
                 normal_roll = normal_roll / 99.783 * 100.0
-                if normal_roll < 27.9:
+                if normal_roll < 12.9:
                     plot["kind"] = "regular"
+                elif normal_roll < 15.9:
+                    plot["kind"] = "lemon"
+                elif normal_roll < 18.9:
+                    plot["kind"] = "blueberry"
+                elif normal_roll < 21.9:
+                    plot["kind"] = "coconut"
+                elif normal_roll < 24.9:
+                    plot["kind"] = "avocado"
+                elif normal_roll < 27.9:
+                    plot["kind"] = "raspberry"
                 elif normal_roll < 46.5:
                     plot["kind"] = "banana"
                 elif normal_roll < 55.8:
@@ -1962,6 +1972,11 @@ func _crop_info(kind: String, mutation: Variant = []) -> Dictionary:
     var crops := {
         "egg": {"name": "Яйцо питомца", "price": 0, "rarity": "Особое · 5% выпадений"},
         "regular": {"name": "Клубника", "price": 5},
+        "lemon": {"name": "Лимон", "price": 10, "rarity": "Обычное · 3% обычных выпадений"},
+        "blueberry": {"name": "Черника", "price": 14, "rarity": "Обычное · 3% обычных выпадений"},
+        "coconut": {"name": "Кокос", "price": 18, "rarity": "Обычное · 3% обычных выпадений"},
+        "avocado": {"name": "Авокадо", "price": 22, "rarity": "Обычное · 3% обычных выпадений"},
+        "raspberry": {"name": "Малина", "price": 12, "rarity": "Обычное · 3% обычных выпадений"},
         "banana": {"name": "Банан", "price": 10},
         "dragon": {"name": "Драконий фрукт", "price": 25},
         "apple": {"name": "Яблоко", "price": 8},
@@ -2112,6 +2127,8 @@ func _spawn_new_crop_visual(root: Node3D, kind: String) -> void:
     match kind:
         "apple", "orange", "mango", "peach":
             _make_small_fruit_tree(root, kind)
+        "lemon", "blueberry", "coconut", "avocado", "raspberry":
+            _make_common_crop_plant(root, kind)
         "grapes":
             _make_grape_vine(root)
         "watermelon":
@@ -2311,7 +2328,52 @@ func _make_extra_crop_plant(root: Node3D, kind: String) -> void:
             root.add_child(crown)
 
 
-func _make_approved_crop_plant(root: Node3D, kind: String) -> void:
+func _make_common_crop_plant(root: Node3D, kind: String) -> void:
+    var stem := Color(0.18, 0.46, 0.18)
+    var fruit := Color(1.0, 0.82, 0.10)
+    match kind:
+        "blueberry":
+            fruit = Color(0.18, 0.24, 0.78)
+        "coconut":
+            stem = Color(0.42, 0.25, 0.12)
+            fruit = Color(0.48, 0.29, 0.13)
+        "avocado":
+            fruit = Color(0.30, 0.58, 0.16)
+        "raspberry":
+            fruit = Color(0.92, 0.08, 0.22)
+    _box(root, Vector3(0, 0.62, 0), Vector3(0.14, 1.24, 0.14), stem, false, "CommonCropStem")
+    for i in range(5):
+        var a := TAU * float(i) / 5.0
+        _make_leaf(root, Vector3(cos(a) * 0.4, 1.05, sin(a) * 0.4), stem, Vector3(0.9, 0.52, 0.72))
+    var count := 4
+    var radius := 0.19
+    if kind == "blueberry":
+        count = 7
+        radius = 0.12
+    elif kind == "coconut":
+        count = 3
+        radius = 0.25
+    elif kind == "avocado":
+        count = 3
+        radius = 0.23
+    elif kind == "raspberry":
+        count = 5
+        radius = 0.16
+    for i in range(count):
+        var a := TAU * float(i) / float(count)
+        var p := Vector3(cos(a) * 0.30, 1.15 + float(i % 2) * 0.20, sin(a) * 0.30)
+        _make_round_fruit(root, kind.capitalize() + "Fruit", p, fruit, radius, Vector3(0.85, 1.15, 0.85) if kind == "lemon" else Vector3.ONE)
+    if kind == "coconut":
+        for i in range(6):
+            var a := TAU * float(i) / 6.0
+            _make_leaf(root, Vector3(cos(a) * 0.62, 1.85, sin(a) * 0.62), Color(0.12, 0.48, 0.18), Vector3(1.8, 0.35, 0.55))
+    elif kind == "avocado":
+        _make_round_fruit(root, "AvocadoPit", Vector3(0.30, 1.15, 0.50), Color(0.45, 0.24, 0.10), 0.08, Vector3.ONE)
+    elif kind == "raspberry":
+        for i in range(5):
+            var a := TAU * float(i) / 5.0
+            _make_round_fruit(root, "RaspberryBead", Vector3(cos(a) * 0.34, 1.18, sin(a) * 0.34), Color(1.0, 0.24, 0.32), 0.07, Vector3.ONE)
+
     # Девять новых одобренных растений — отдельные цвета, силуэты и плоды.
     var stem_color := Color(0.18, 0.42, 0.20)
     var fruit_color := Color(1.0, 0.35, 0.58)
