@@ -146,6 +146,8 @@ var potion_inventory: Dictionary = {}
 var potion_effect_timers: Dictionary = {}
 var potion_slot_buttons: Array[Button] = []
 var potion_status_label: Label
+var potion_aura: MeshInstance3D
+var roblox_helper: Node3D
 var retro_button: Button
 var alchemist_shop_panel: VBoxContainer
 var alchemist_shop_button: Button
@@ -246,6 +248,7 @@ func _process(delta: float) -> void:
             dragon_timer = 0.0
             _dragon_roar_fire()
     _update_pet_wander(delta)
+    _update_potion_aura()
     if is_instance_valid(playground_wheel):
         playground_wheel.rotate_z(delta * 0.32)
     if is_instance_valid(playground_carousel):
@@ -1225,7 +1228,7 @@ func _interact() -> void:
                 else:
                     plot["kind"] = "aurorafruit"
         var mutations: Array[String] = []
-        var mutation_bonus := 5.0 * _get_booster_mutation_multiplier("rainbowtree") if _has_booster("rainbowtree") else 0.0
+        var mutation_bonus := (5.0 * _get_booster_mutation_multiplier("rainbowtree") if _has_booster("rainbowtree") else 0.0) + (8.0 if potion_effect_timers.get("luck", 0.0) > 0.0 else 0.0)
         if _roll_mutation(35.0, mutation_bonus):
             mutations.append("gold")
         if _roll_mutation(10.0, mutation_bonus):
@@ -1607,6 +1610,32 @@ func _make_pet_model(parent: Node3D, pet_type: String, offset: Vector3, amount: 
     nose.position = Vector3(0, 0.80, -0.49) if pet_type != "dragon" else Vector3(0, 0.95, -2.62)
     nose.material_override = _mat(Color(0.08, 0.06, 0.05))
     pet.add_child(nose)
+    if pet_type == "alchemist":
+        var hat_brim := MeshInstance3D.new()
+        var brim_mesh := CylinderMesh.new()
+        brim_mesh.top_radius = 0.38
+        brim_mesh.bottom_radius = 0.38
+        brim_mesh.height = 0.10
+        hat_brim.mesh = brim_mesh
+        hat_brim.position.y = 1.18
+        hat_brim.material_override = _mat(Color(0.20, 0.12, 0.38))
+        pet.add_child(hat_brim)
+        var hat_top := MeshInstance3D.new()
+        var cone_mesh := CylinderMesh.new()
+        cone_mesh.top_radius = 0.02
+        cone_mesh.bottom_radius = 0.25
+        cone_mesh.height = 0.48
+        hat_top.mesh = cone_mesh
+        hat_top.position.y = 1.46
+        hat_top.material_override = _mat(Color(0.28, 0.16, 0.52))
+        pet.add_child(hat_top)
+        var flask := MeshInstance3D.new()
+        var flask_mesh := SphereMesh.new()
+        flask_mesh.radius = 0.16
+        flask.mesh = flask_mesh
+        flask.position = Vector3(0.48, 0.35, -0.15)
+        flask.material_override = _mat(Color(0.10, 0.95, 0.48))
+        pet.add_child(flask)
     var count_label := Label3D.new()
     count_label.text = "×%d" % amount
     count_label.position = Vector3(0, 1.38, 0) if pet_type != "dragon" else Vector3(0, 3.1, 0)
@@ -1733,6 +1762,65 @@ func _show_alchemist_tab() -> void:
 
 
 
+
+func _update_potion_aura() -> void:
+    if not is_instance_valid(player):
+        return
+    var aura_color := Color.TRANSPARENT
+    if potion_effect_timers.get("electricity", 0.0) > 0.0:
+        aura_color = Color(1.0, 0.92, 0.18)
+    elif potion_effect_timers.get("fire_aura", 0.0) > 0.0:
+        aura_color = Color(1.0, 0.28, 0.05)
+    elif potion_effect_timers.get("ice", 0.0) > 0.0:
+        aura_color = Color(0.25, 0.85, 1.0)
+    elif potion_effect_timers.get("rainbow", 0.0) > 0.0:
+        aura_color = Color(0.78, 0.28, 1.0)
+    elif potion_effect_timers.get("ghost", 0.0) > 0.0:
+        aura_color = Color(0.55, 0.78, 1.0)
+    if aura_color == Color.TRANSPARENT:
+        if is_instance_valid(potion_aura):
+            potion_aura.queue_free()
+            potion_aura = null
+        return
+    if not is_instance_valid(potion_aura):
+        potion_aura = MeshInstance3D.new()
+        potion_aura.name = "PotionAura"
+        var ring := TorusMesh.new()
+        ring.inner_radius = 0.72
+        ring.outer_radius = 0.82
+        potion_aura.mesh = ring
+        potion_aura.rotation.x = PI * 0.5
+        potion_aura.position.y = 0.12
+        player.add_child(potion_aura)
+    var aura_material := StandardMaterial3D.new()
+    aura_material.albedo_color = aura_color
+    aura_material.emission_enabled = true
+    aura_material.emission = aura_color
+    aura_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    potion_aura.material_override = aura_material
+    potion_aura.rotation.y += 0.04
+
+
+func _spawn_roblox_helper() -> void:
+    if is_instance_valid(roblox_helper):
+        roblox_helper.queue_free()
+    roblox_helper = Node3D.new()
+    roblox_helper.name = "RobloxPotionHelper"
+    add_child(roblox_helper)
+    roblox_helper.global_position = player.global_position + Vector3(1.8, 0.0, 0.0)
+    _box(roblox_helper, Vector3(0, 0.78, 0), Vector3(0.55, 0.72, 0.32), Color(0.1, 0.35, 0.95))
+    _box(roblox_helper, Vector3(0, 1.32, 0), Vector3(0.48, 0.48, 0.42), Color(1.0, 0.78, 0.35))
+    _box(roblox_helper, Vector3(-0.17, 0.22, 0), Vector3(0.18, 0.48, 0.2), Color(0.12, 0.18, 0.65))
+    _box(roblox_helper, Vector3(0.17, 0.22, 0), Vector3(0.18, 0.48, 0.2), Color(0.12, 0.18, 0.65))
+    var launcher := MeshInstance3D.new()
+    var launcher_mesh := BoxMesh.new()
+    launcher_mesh.size = Vector3(0.18, 0.18, 0.72)
+    launcher.mesh = launcher_mesh
+    launcher.position = Vector3(0.42, 0.78, -0.32)
+    launcher.material_override = _mat(Color(0.95, 0.45, 0.08))
+    roblox_helper.add_child(launcher)
+
+
 func _buy_alchemist() -> void:
     if alchemist_count > 0:
         _say("Алхимик уже куплен!")
@@ -1851,6 +1939,7 @@ func _use_potion_slot(slot_index: int) -> void:
             potion_effect_timers[chosen] = float(potion_effect_timers.get(chosen, 0.0)) + 20.0
             _say("🎲 Хаос! Выпало усиление: %s на 20 секунд." % chosen)
         "roblox":
+            _spawn_roblox_helper()
             _say("🟠 Roblox! К тебе подбежал кубический помощник и выдал игрушечный ретро-излучатель. Нажми «Ретро-луч» рядом с плодом!")
         "golden":
             potion_effect_timers["golden"] = maxf(float(potion_effect_timers.get("golden", 0.0)), 300.0)
@@ -1908,6 +1997,8 @@ func _trigger_potion_thunder() -> void:
         mutations.append("shocked")
     target["mutation"] = mutations
     _spawn_plant(target)
+    if bool(target.get("locked", false)):
+        _add_lock_label(target)
     _say("🌩️ МОЛНИЯ! Растение получило мутацию «Шокированный» ×20! Даже замок не защитил его от грозы.")
     _save_game(false)
 
@@ -3522,6 +3613,7 @@ func _load_game() -> void:
     _apply_hoodie_equipment()
     _refresh_pet_visuals()
     _update_hud()
+    _refresh_potion_inventory_ui()
     _update_shop_labels()
     _say("Слот 1 загружен вручную!")
 
