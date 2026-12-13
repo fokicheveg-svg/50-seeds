@@ -154,6 +154,7 @@ var playground_carousel: Node3D
 var rainbow_car: Node3D
 var driving_rainbow_car := false
 var rainbow_car_speed := 0.0
+var rainbow_car_ramp_cooldown := 0.0
 var sitting_seat: Node3D
 var save_dialog: Window
 var autosave_checkbox: CheckBox
@@ -225,10 +226,17 @@ func _physics_process(delta: float) -> void:
         var car_forward: Vector3 = -rainbow_car.global_transform.basis.z
         rainbow_car.velocity.x = car_forward.x * rainbow_car_speed
         rainbow_car.velocity.z = car_forward.z * rainbow_car_speed
+        rainbow_car_ramp_cooldown = maxf(rainbow_car_ramp_cooldown - delta, 0.0)
         if not rainbow_car.is_on_floor():
             rainbow_car.velocity.y -= 24.0 * delta
         else:
             rainbow_car.velocity.y = -0.5
+            var local_car_pos: Vector3 = rainbow_car.position
+            var crossing_ramp: bool = absf(local_car_pos.x) < 3.2 and absf(absf(local_car_pos.z) - 21.0) < 3.0
+            if crossing_ramp and absf(rainbow_car_speed) > 8.0 and rainbow_car_ramp_cooldown <= 0.0:
+                rainbow_car.velocity.y = 7.8
+                rainbow_car_ramp_cooldown = 1.5
+                _say("🚗💨 Трамплин! Прыжок!")
         rainbow_car.move_and_slide()
         player.global_position = rainbow_car.global_position + Vector3(0, 0.72, 0)
         player.rotation.y = rainbow_car.rotation.y
