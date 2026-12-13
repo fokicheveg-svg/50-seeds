@@ -209,22 +209,28 @@ func _physics_process(delta: float) -> void:
     if player == null:
         return
     if driving_rainbow_car and is_instance_valid(rainbow_car):
-        var drive_input := move_input.y
-        var steer_input := move_input.x
+        var drive_input: float = move_input.y
+        var steer_input: float = move_input.x
         if Input.is_action_pressed("move_forward"): drive_input += 1.0
         if Input.is_action_pressed("move_back"): drive_input -= 1.0
         if Input.is_action_pressed("move_left"): steer_input -= 1.0
         if Input.is_action_pressed("move_right"): steer_input += 1.0
         drive_input = clampf(drive_input, -1.0, 1.0)
         steer_input = clampf(steer_input, -1.0, 1.0)
-        rainbow_car_speed = move_toward(rainbow_car_speed, drive_input * 10.0, delta * (7.0 if absf(drive_input) > 0.05 else 4.0))
-        if absf(rainbow_car_speed) > 0.15:
-            rainbow_car.rotate_y(-steer_input * delta * 1.8 * signf(rainbow_car_speed))
-        var car_forward := -rainbow_car.global_transform.basis.z
-        var car_next := rainbow_car.global_position + car_forward * rainbow_car_speed * delta
-        car_next.y = 0.62
-        rainbow_car.global_position = car_next
-        player.global_position = car_next + Vector3(0, 0.72, 0)
+        var target_speed: float = drive_input * 18.0
+        var acceleration: float = 13.0 if absf(drive_input) > 0.05 else 7.0
+        rainbow_car_speed = move_toward(rainbow_car_speed, target_speed, acceleration * delta)
+        if absf(rainbow_car_speed) > 0.25:
+            rainbow_car.rotate_y(-steer_input * delta * 1.65 * clampf(absf(rainbow_car_speed) / 8.0, 0.35, 1.4) * signf(rainbow_car_speed))
+        var car_forward: Vector3 = -rainbow_car.global_transform.basis.z
+        rainbow_car.velocity.x = car_forward.x * rainbow_car_speed
+        rainbow_car.velocity.z = car_forward.z * rainbow_car_speed
+        if not rainbow_car.is_on_floor():
+            rainbow_car.velocity.y -= 24.0 * delta
+        else:
+            rainbow_car.velocity.y = -0.5
+        rainbow_car.move_and_slide()
+        player.global_position = rainbow_car.global_position + Vector3(0, 0.72, 0)
         player.rotation.y = rainbow_car.rotation.y
         player.velocity = Vector3.ZERO
         return
@@ -1524,20 +1530,45 @@ func _build_race_track() -> void:
         return
     if playground_root.has_node("RaceTrackBack"):
         return
-    # Гоночная трасса проходит по периметру острова.
-    var track_color := Color(0.16, 0.17, 0.20)
-    _box(playground_root, Vector3(0, 0.58, -10.0), Vector3(22.0, 0.16, 3.0), track_color, true, "RaceTrackBack")
-    _box(playground_root, Vector3(0, 0.58, 10.0), Vector3(22.0, 0.16, 3.0), track_color, true, "RaceTrackFront")
-    _box(playground_root, Vector3(-12.0, 0.58, 0.0), Vector3(3.0, 0.16, 17.0), track_color, true, "RaceTrackLeft")
-    _box(playground_root, Vector3(12.0, 0.58, 0.0), Vector3(3.0, 0.16, 17.0), track_color, true, "RaceTrackRight")
-    # Полосы-разметка на прямых участках.
-    for x in range(-9, 10, 3):
-        _box(playground_root, Vector3(float(x), 0.675, -10.0), Vector3(1.0, 0.025, 0.12), Color(0.95, 0.95, 0.88), false, "TrackMark")
-        _box(playground_root, Vector3(float(x), 0.675, 10.0), Vector3(1.0, 0.025, 0.12), Color(0.95, 0.95, 0.88), false, "TrackMark")
-    # Небольшой трамплин на дальней прямой.
-    var ramp := _box(playground_root, Vector3(0.0, 1.0, 10.0), Vector3(4.0, 0.28, 3.2), Color(0.95, 0.42, 0.12), true, "RaceRamp")
-    ramp.rotation.x = -0.22
-    
+    # Большой квадратный трек 50 x 50 игровых метров с четырьмя ровными прямыми.
+    var track_color := Color(0.12, 0.13, 0.16)
+    var edge_color := Color(0.96, 0.72, 0.12)
+    _box(playground_root, Vector3(0, 0.58, -21.0), Vector3(50.0, 0.16, 5.0), track_color, true, "RaceTrackBack")
+    _box(playground_root, Vector3(0, 0.58, 21.0), Vector3(50.0, 0.16, 5.0), track_color, true, "RaceTrackFront")
+    _box(playground_root, Vector3(-21.0, 0.58, 0.0), Vector3(5.0, 0.16, 50.0), track_color, true, "RaceTrackLeft")
+    _box(playground_root, Vector3(21.0, 0.58, 0.0), Vector3(5.0, 0.16, 50.0), track_color, true, "RaceTrackRight")
+    # Контрастные края по внешней и внутренней сторонам трассы.
+    for offset in [-23.35, -18.65, 18.65, 23.35]:
+        _box(playground_root, Vector3(0, 0.69, offset), Vector3(50.0, 0.045, 0.12), edge_color, false, "TrackEdge")
+        _box(playground_root, Vector3(offset, 0.69, 0), Vector3(0.12, 0.045, 50.0), edge_color, false, "TrackEdge")
+    # Пунктирная центральная разметка на всех четырёх прямых.
+    for p in range(-22, 23, 4):
+        _box(playground_root, Vector3(float(p), 0.685, -21.0), Vector3(1.8, 0.025, 0.13), Color(0.96, 0.96, 0.90), false, "TrackMark")
+        _box(playground_root, Vector3(float(p), 0.685, 21.0), Vector3(1.8, 0.025, 0.13), Color(0.96, 0.96, 0.90), false, "TrackMark")
+        _box(playground_root, Vector3(-21.0, 0.685, float(p)), Vector3(0.13, 0.025, 1.8), Color(0.96, 0.96, 0.90), false, "TrackMark")
+        _box(playground_root, Vector3(21.0, 0.685, float(p)), Vector3(0.13, 0.025, 1.8), Color(0.96, 0.96, 0.90), false, "TrackMark")
+    # Два настоящих наклонных трамплина: визуальная часть и коллизия вращаются вместе.
+    for ramp_data in [
+        {"pos": Vector3(0, 0.88, 21.0), "rot": Vector3(0, 0, -0.20), "name": "RaceRampFront"},
+        {"pos": Vector3(0, 0.88, -21.0), "rot": Vector3(0, 0, 0.20), "name": "RaceRampBack"}
+    ]:
+        var ramp_body := StaticBody3D.new()
+        ramp_body.name = str(ramp_data["name"])
+        ramp_body.position = ramp_data["pos"]
+        ramp_body.rotation = ramp_data["rot"]
+        playground_root.add_child(ramp_body)
+        var ramp_mesh := MeshInstance3D.new()
+        var ramp_box := BoxMesh.new()
+        ramp_box.size = Vector3(5.0, 0.42, 5.5)
+        ramp_mesh.mesh = ramp_box
+        ramp_mesh.material_override = _mat(Color(1.0, 0.38, 0.08))
+        ramp_body.add_child(ramp_mesh)
+        var ramp_shape := CollisionShape3D.new()
+        var ramp_collision := BoxShape3D.new()
+        ramp_collision.size = ramp_box.size
+        ramp_shape.shape = ramp_collision
+        ramp_body.add_child(ramp_shape)
+
 
 func _build_playground() -> void:
     if is_instance_valid(playground_root):
@@ -1546,8 +1577,8 @@ func _build_playground() -> void:
     playground_root.name = "FloatingPlayground"
     playground_root.position = Vector3(39.0, 0.0, 0.0)
     add_child(playground_root)
-    var grass := _box(playground_root, Vector3.ZERO, Vector3(30, 1.0, 27), Color(0.30, 0.66, 0.30), true, "IslandGrass")
-    _box(playground_root, Vector3(0, -0.65, 0), Vector3(30.5, 1.0, 27.5), Color(0.48, 0.34, 0.22), false, "IslandRock")
+    var grass := _box(playground_root, Vector3.ZERO, Vector3(58, 1.0, 58), Color(0.30, 0.66, 0.30), true, "IslandGrass")
+    _box(playground_root, Vector3(0, -0.65, 0), Vector3(58.5, 1.0, 58.5), Color(0.48, 0.34, 0.22), false, "IslandRock")
     # A level path connects the playground island to the main land.
     _box(self, Vector3(30.5, 0.12, 0), Vector3(18.0, 0.24, 4.0), Color(0.62, 0.48, 0.30), true, "PlaygroundBridge")
     var wheel_base := _box(playground_root, Vector3(-7.0, 1.2, -3.0), Vector3(2.2, 2.4, 2.2), Color(0.55, 0.36, 0.22), true, "FerrisWheelBase")
@@ -1581,10 +1612,19 @@ func _build_playground() -> void:
     for side in [-1.0, 1.0]:
         _box(playground_root, Vector3(-7.0 + side * 0.65, 4.2, -3.0), Vector3(0.22, 5.8, 0.22), Color(0.42, 0.42, 0.48), false, "WheelSupport")
     # Радужная машинка с простым 3D-кузовом и четырьмя колёсами.
-    rainbow_car = Node3D.new()
+    rainbow_car = CharacterBody3D.new()
     rainbow_car.name = "RainbowRaceCar"
-    rainbow_car.position = Vector3(-8.0, 0.62, 10.0)
+    rainbow_car.position = Vector3(-21.0, 0.52, 21.0)
+    rainbow_car.rotation.y = PI * 0.5
+    rainbow_car.floor_max_angle = deg_to_rad(48.0)
+    rainbow_car.floor_snap_length = 0.35
     playground_root.add_child(rainbow_car)
+    var car_collision := CollisionShape3D.new()
+    var car_collision_shape := BoxShape3D.new()
+    car_collision_shape.size = Vector3(1.85, 0.65, 2.75)
+    car_collision.shape = car_collision_shape
+    car_collision.position = Vector3(0, 0.30, 0)
+    rainbow_car.add_child(car_collision)
     _box(rainbow_car, Vector3(0, 0.48, 0), Vector3(2.0, 0.55, 3.0), Color(0.95, 0.18, 0.28), false, "CarBody")
     _box(rainbow_car, Vector3(0, 0.91, -0.12), Vector3(1.35, 0.62, 1.45), Color(0.18, 0.72, 0.98), false, "CarCabin")
     var stripe_colors := [Color(1.0,0.12,0.12), Color(1.0,0.55,0.08), Color(1.0,0.9,0.12), Color(0.18,0.85,0.28), Color(0.12,0.5,1.0), Color(0.62,0.2,0.95)]
