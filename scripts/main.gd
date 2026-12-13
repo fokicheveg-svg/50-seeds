@@ -794,6 +794,8 @@ func _interact() -> void:
             plot["plant"].queue_free()
         plot["plant"] = null
         coins += reward
+        _update_hud()
+        _update_shop_labels()
         _say("%s собраны! +%d монет." % [crop_name, reward])
     else:
         _say("Растение ещё растёт. Не забывай поливать!")
