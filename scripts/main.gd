@@ -127,6 +127,7 @@ var touch_look := false
 var camera_touch_index := -1
 var last_touch := Vector2.ZERO
 var is_running := false
+var footstep_timer := 0.0
 var autosave_enabled := true
 var autosave_elapsed := 0.0
 var save_dialog: Window
@@ -158,7 +159,7 @@ func _process(delta: float) -> void:
                 _set_plant_look(plot, true)
                 _say("Готово! Можно собирать урожай.")
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
     if player == null:
         return
     # Joystick convention: X = left/right, Y = forward/back.
@@ -187,7 +188,15 @@ func _physics_process(_delta: float) -> void:
     else:
         if Input.is_action_just_pressed("jump"):
             player.velocity.y = 6.5
+            _play_sfx("jump")
     player.move_and_slide()
+    if player.is_on_floor() and direction.length() > 0.1:
+        footstep_timer -= delta
+        if footstep_timer <= 0.0:
+            _play_sfx("step")
+            footstep_timer = 0.42 if speed == WALK_SPEED else 0.30
+    else:
+        footstep_timer = 0.0
     if direction.length() > 0.1:
         var target_y := atan2(-direction.x, -direction.z)
         player.rotation.y = lerp_angle(player.rotation.y, target_y, 0.18)
@@ -796,6 +805,7 @@ func _interact() -> void:
         if is_instance_valid(plot["water_outline"]):
             plot["water_outline"].visible = false
         _spawn_plant(plot)
+        _play_sfx("plant")
         _say("Семя посажено! Поливай его и подожди немного.")
     elif plot["ripe"]:
         var crop_data := _crop_info(str(plot["kind"]), plot.get("mutation", []))
@@ -820,6 +830,7 @@ func _interact() -> void:
             plot["plant"].queue_free()
         plot["plant"] = null
         coins += reward
+        _play_sfx("harvest")
         _update_hud()
         _update_shop_labels()
         _say("%s собраны! +%d монет." % [crop_name, reward])
@@ -1014,6 +1025,7 @@ func _water_nearest() -> void:
         _say("Рядом нет посаженного растения.")
         return
     plot["watered"] = true
+    _play_sfx("water")
     if is_instance_valid(plot["water_outline"]):
         plot["water_outline"].visible = true
     plot["growth"] = minf(plot["growth"] + 8.0, GROW_SECONDS)
@@ -1690,6 +1702,67 @@ func _update_hud() -> void:
             if p["planted"]: planted += 1
             if p["ripe"]: ready += 1
         hud_label.text = "🌱 Семена: %d\n🪙 Монеты: %d\n🌳 Растёт: %d   🍎 Готово: %d" % [seeds, coins, planted - ready, ready]
+
+func _play_sfx(kind: String) -> void:
+    # Procedural effects: no external audio files or downloads required.
+    var duration := 0.16
+    var frequency := 220.0
+    var second_frequency := 110.0
+    match kind:
+        "step":
+            duration = 0.075
+            frequency = 78.0
+            second_frequency = 52.0
+        "plant":
+            duration = 0.22
+            frequency = 420.0
+            second_frequency = 620.0
+        "water":
+            duration = 0.32
+            frequency = 560.0
+            second_frequency = 760.0
+        "harvest":
+            duration = 0.30
+            frequency = 660.0
+            second_frequency = 990.0
+        "jump":
+            duration = 0.18
+            frequency = 260.0
+            second_frequency = 420.0
+
+    var sample_rate := 22050
+    var sample_count := int(duration * sample_rate)
+    var samples := PackedByteArray()
+    samples.resize(sample_count * 2)
+    for i in range(sample_count):
+        var t := float(i) / float(sample_rate)
+        var progress := float(i) / float(sample_count)
+        var envelope := pow(1.0 - progress, 2.0)
+        var wave := 0.0
+        if kind == "step":
+            wave = (sin(TAU * frequency * t) * 0.65 + randf_range(-1.0, 1.0) * 0.35) * envelope
+        elif kind == "water":
+            var sweep := lerpf(frequency, second_frequency, progress)
+            wave = (sin(TAU * sweep * t) * 0.55 + sin(TAU * (sweep * 1.51) * t) * 0.25) * envelope
+        else:
+            var sweep := lerpf(frequency, second_frequency, progress)
+            wave = (sin(TAU * sweep * t) * 0.7 + sin(TAU * (sweep * 1.5) * t) * 0.2) * envelope
+        var sample_value := int(clampi(int(wave * 10000.0), -32767, 32767))
+        samples.encode_s16(i * 2, sample_value)
+
+    var audio_stream := AudioStreamWAV.new()
+    audio_stream.format = AudioStreamWAV.FORMAT_16_BITS
+    audio_stream.mix_rate = sample_rate
+    audio_stream.stereo = false
+    audio_stream.data = samples
+
+    var audio_player := AudioStreamPlayer.new()
+    audio_player.stream = audio_stream
+    audio_player.volume_db = -8.0
+    add_child(audio_player)
+    audio_player.finished.connect(audio_player.queue_free)
+    audio_player.play()
+
 
 func _say(text: String) -> void:
     if message_label:
