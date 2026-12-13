@@ -106,9 +106,11 @@ var shop_cosmetic_panel: VBoxContainer
 var shop_cosmetic_balance_label: Label
 var shop_item_panel: VBoxContainer
 var lock_item_button: Button
+var unlock_item_button: Button
 var lock_item_status: Label
 var lock_item_count := 0
 var lock_mode_active := false
+var unlock_mode_active := false
 var wizard_hat_button: Button
 var palm_hoodie_button: Button
 var wizard_hat_purchased := false
@@ -626,6 +628,10 @@ func _make_ui() -> void:
     lock_item_button.custom_minimum_size = Vector2(0, 54)
     lock_item_button.pressed.connect(_use_or_buy_lock)
     shop_item_panel.add_child(lock_item_button)
+    unlock_item_button = Button.new()
+    unlock_item_button.custom_minimum_size = Vector2(0, 54)
+    unlock_item_button.pressed.connect(_use_unlock_item)
+    shop_item_panel.add_child(unlock_item_button)
     shop_item_panel.hide()
 
     var shop_close_button := Button.new()
@@ -764,6 +770,20 @@ func _interact() -> void:
     var plot := _nearest_plot()
     if plot.is_empty():
         _say("Подойди поближе к грядке.")
+        return
+    if unlock_mode_active and not bool(plot.get("locked", false)):
+        _say("На этом растении нет замка.")
+        return
+    if unlock_mode_active and bool(plot.get("locked", false)):
+        plot["locked"] = false
+        lock_item_count = maxi(lock_item_count - 1, 0)
+        unlock_mode_active = false
+        var old_label = plot["plant"].get_node_or_null("LockLabel") if is_instance_valid(plot.get("plant")) else null
+        if old_label != null:
+            old_label.queue_free()
+        _update_shop_labels()
+        _save_game(false)
+        _say("🔓 Замок снят! Теперь растение можно собрать.")
         return
     if lock_mode_active and not bool(plot.get("planted", false)):
         _say("Рядом нет растения для замка. Подойди к посаженному растению.")
@@ -996,9 +1016,12 @@ func _toggle_palm_hoodie() -> void:
 func _update_shop_labels() -> void:
     shop_balance_label.text = "Твой баланс: %d монет    Семян: %d" % [coins, seeds]
     if is_instance_valid(lock_item_status):
-        lock_item_status.text = "Замков в инвентаре: %d\nЦена: 1000 монет за 1 шт.\n%s" % [lock_item_count, ("Режим установки включён: подойди к растению и нажми «Посадить / собрать»." if lock_mode_active else "Замок можно поставить на любое растущее или созревшее растение.")]
+        lock_item_status.text = "Замков в инвентаре: %d\nЦена: 1000 монет за 1 шт.\n%s" % [lock_item_count, ("Режим установки включён: подойди к растению и нажми «Посадить / собрать»." if lock_mode_active else ("Режим разблокировки включён: выбери защищённое растение." if unlock_mode_active else "Замок можно поставить или снять с растения. Каждый раз расходуется один замок."))]
     if is_instance_valid(lock_item_button):
         lock_item_button.text = ("Отменить установку" if lock_mode_active else "🔒 Использовать замок") if lock_item_count > 0 else "🔒 Купить замок — 1000 монет"
+    if is_instance_valid(unlock_item_button):
+        unlock_item_button.text = ("Отменить разблокировку" if unlock_mode_active else "🔓 Использовать замок для разблокировки")
+        unlock_item_button.disabled = lock_item_count <= 0
     _update_cosmetic_labels()
     var prices := [100, 200, 350, 550]
     var bed_status := ""
@@ -1062,6 +1085,7 @@ func _buy_growth_upgrade() -> void:
 func _use_or_buy_lock() -> void:
     if lock_item_count > 0:
         lock_mode_active = not lock_mode_active
+        unlock_mode_active = false
         _update_shop_labels()
         _say("Режим установки замка " + ("включён. Подойди к растению и нажми «Посадить / собрать»." if lock_mode_active else "отменён."))
         return
@@ -1073,6 +1097,16 @@ func _use_or_buy_lock() -> void:
     _update_shop_labels()
     _update_hud()
     _say("Куплен замок! Открой «Предметы» и нажми «Использовать замок».")
+
+
+func _use_unlock_item() -> void:
+    if lock_item_count <= 0:
+        _say("Сначала купи замок за 1000 монет.")
+        return
+    unlock_mode_active = not unlock_mode_active
+    lock_mode_active = false
+    _update_shop_labels()
+    _say("Режим разблокировки " + ("включён. Подойди к защищённому растению и нажми «Посадить / собрать»." if unlock_mode_active else "отменён."))
 
 
 func _buy_seed_pack(amount: int, price: int) -> void:
@@ -1747,6 +1781,7 @@ func _load_game() -> void:
     seeds = int(parsed.get("seeds", STARTING_SEEDS))
     lock_item_count = maxi(int(parsed.get("lock_item_count", 0)), 0)
     lock_mode_active = false
+    unlock_mode_active = false
     extra_bed_tier = clampi(int(parsed.get("extra_bed_tier", 0)), 0, 4)
     growth_speed_tier = clampi(int(parsed.get("growth_speed_tier", 0)), 0, 4)
     var multipliers := [1.25, 1.5, 1.75, 2.0]
