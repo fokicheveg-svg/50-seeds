@@ -151,7 +151,7 @@ var playground_shop_button: Button
 var playground_root: Node3D
 var playground_wheel: Node3D
 var playground_carousel: Node3D
-var rainbow_car: Node3D
+var rainbow_car: CharacterBody3D
 var driving_rainbow_car := false
 var rainbow_car_speed := 0.0
 var rainbow_car_ramp_cooldown := 0.0
@@ -685,7 +685,7 @@ func _make_ui() -> void:
     shop_seed_panel.add_theme_constant_override("separation", 10)
     shop_scroll.add_child(shop_seed_panel)
     var shop_description := Label.new()
-    shop_description.text = "Универсальные семена — результат случайный!\nВсего 13 видов фруктов. Чем реже фрукт, тем дороже его продажа."
+    shop_description.text = "Универсальные семена — результат случайный!\nТеперь в саду 22 вида фруктов. Чем реже фрукт, тем дороже его продажа."
     shop_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     shop_seed_panel.add_child(shop_description)
     shop_balance_label = Label.new()
@@ -1015,7 +1015,7 @@ func _interact() -> void:
             else:
                 plot["kind"] = "regular"
         else:
-            var normal_roll := adjusted_roll / 95.0 * 100.0
+            var normal_roll := adjusted_roll / 95.0 * 99.783
             if normal_roll < 27.9:
                 plot["kind"] = "regular"
             elif normal_roll < 46.5:
@@ -1062,8 +1062,26 @@ func _interact() -> void:
                 plot["kind"] = "voidorchid"
             elif normal_roll < 99.985:
                 plot["kind"] = "ancientseed"
-            else:
+            elif normal_roll < 99.985:
                 plot["kind"] = "aurorafruit"
+            elif normal_roll < 99.865:
+                plot["kind"] = "heartflower"
+            elif normal_roll < 99.915:
+                plot["kind"] = "stormberry"
+            elif normal_roll < 99.940:
+                plot["kind"] = "voidfruit"
+            elif normal_roll < 99.960:
+                plot["kind"] = "rainbowcrystal"
+            elif normal_roll < 99.975:
+                plot["kind"] = "snowplum"
+            elif normal_roll < 99.987:
+                plot["kind"] = "runetree"
+            elif normal_roll < 99.996:
+                plot["kind"] = "galaxypear"
+            elif normal_roll < 99.999:
+                plot["kind"] = "divinelily"
+            else:
+                plot["kind"] = "absolute"
         var mutations: Array[String] = []
         var mutation_bonus := 5.0 * _get_booster_mutation_multiplier("rainbowtree") if _has_booster("rainbowtree") else 0.0
         if _roll_mutation(35.0, mutation_bonus):
@@ -1964,6 +1982,15 @@ func _crop_info(kind: String, mutation: Variant = []) -> Dictionary:
         "voidorchid": {"name": "Орхидея пустоты", "price": 4200, "rarity": "Мифическое · 0,02% обычных выпадений"},
         "ancientseed": {"name": "Древнее семя", "price": 7000, "rarity": "Мифическое · 0,015% обычных выпадений"},
         "aurorafruit": {"name": "Плод авроры", "price": 12000, "rarity": "Божественное · 0,015% обычных выпадений"},
+        "heartflower": {"name": "Сердцецвет", "price": 900, "rarity": "Редкое · 0,08% обычных выпадений"},
+        "stormberry": {"name": "Грозовая ягода", "price": 1800, "rarity": "Очень редкое · 0,05% обычных выпадений"},
+        "voidfruit": {"name": "Пустотный плод", "price": 5500, "rarity": "Мифическое · 0,025% обычных выпадений"},
+        "rainbowcrystal": {"name": "Радужный кристалл", "price": 7000, "rarity": "Мифическое · 0,02% обычных выпадений"},
+        "snowplum": {"name": "Снежная слива", "price": 9000, "rarity": "Мифическое · 0,015% обычных выпадений"},
+        "runetree": {"name": "Рунное дерево", "price": 13000, "rarity": "Мифическое · 0,012% обычных выпадений"},
+        "galaxypear": {"name": "Галактическая груша", "price": 18000, "rarity": "Легендарное · 0,009% обычных выпадений"},
+        "divinelily": {"name": "Божественная лилия", "price": 30000, "rarity": "Божественное · 0,005% обычных выпадений"},
+        "absolute": {"name": "Абсолютный плод", "price": 75000, "rarity": "Абсолютное · 0,001% обычных выпадений"},
         "goldflower": {"name": "Золотой цветок", "price": 20},
         "crystalbush": {"name": "Кристаллический куст", "price": 30},
         "rainbowtree": {"name": "Радужное дерево", "price": 65},
@@ -2098,6 +2125,8 @@ func _spawn_new_crop_visual(root: Node3D, kind: String) -> void:
             _make_pea_plant(root)
         "moonberry", "emberpepper", "crystalpear", "cloudberry", "sunlotus", "ghostberry", "meteorfruit", "voidorchid", "ancientseed", "aurorafruit":
             _make_extra_crop_plant(root, kind)
+        "heartflower", "stormberry", "voidfruit", "rainbowcrystal", "snowplum", "runetree", "galaxypear", "divinelily", "absolute":
+            _make_approved_crop_plant(root, kind)
         "goldflower":
             _make_booster_plant(root, "goldflower")
         "crystalbush":
@@ -2277,6 +2306,167 @@ func _make_extra_crop_plant(root: Node3D, kind: String) -> void:
             crown.material_override = _mat(Color(0.55, 0.35, 1.0))
             crown.name = "AuroraCrown"
             root.add_child(crown)
+
+
+func _make_approved_crop_plant(root: Node3D, kind: String) -> void:
+    # Девять новых одобренных растений — отдельные цвета, силуэты и плоды.
+    var stem_color := Color(0.18, 0.42, 0.20)
+    var fruit_color := Color(1.0, 0.35, 0.58)
+    match kind:
+        "heartflower":
+            stem_color = Color(0.12, 0.48, 0.24)
+            fruit_color = Color(1.0, 0.20, 0.48)
+        "stormberry":
+            stem_color = Color(0.10, 0.24, 0.42)
+            fruit_color = Color(0.12, 0.68, 1.0)
+        "voidfruit":
+            stem_color = Color(0.16, 0.08, 0.28)
+            fruit_color = Color(0.48, 0.12, 0.82)
+        "rainbowcrystal":
+            stem_color = Color(0.18, 0.32, 0.44)
+            fruit_color = Color(0.25, 0.92, 0.88)
+        "snowplum":
+            stem_color = Color(0.32, 0.48, 0.62)
+            fruit_color = Color(0.70, 0.92, 1.0)
+        "runetree":
+            stem_color = Color(0.34, 0.22, 0.10)
+            fruit_color = Color(0.72, 0.48, 0.18)
+        "galaxypear":
+            stem_color = Color(0.20, 0.16, 0.42)
+            fruit_color = Color(0.48, 0.30, 0.92)
+        "divinelily":
+            stem_color = Color(0.22, 0.52, 0.30)
+            fruit_color = Color(1.0, 0.88, 0.48)
+        "absolute":
+            stem_color = Color(0.20, 0.28, 0.42)
+            fruit_color = Color(0.92, 0.96, 1.0)
+
+    var tall := kind in ["runetree", "galaxypear", "absolute"]
+    var stem_height := 1.45 if tall else 0.85
+    _box(root, Vector3(0, stem_height * 0.5, 0), Vector3(0.16, stem_height, 0.16), stem_color, false, "ApprovedCropStem")
+    for i in range(5):
+        var angle := TAU * float(i) / 5.0
+        _make_leaf(root, Vector3(cos(angle) * 0.42, stem_height * 0.72, sin(angle) * 0.42), stem_color, Vector3(0.95, 0.55, 0.68))
+
+    match kind:
+        "heartflower":
+            for i in range(5):
+                var petal := MeshInstance3D.new()
+                var petal_mesh := SphereMesh.new()
+                petal_mesh.radius = 0.24
+                petal_mesh.height = 0.16
+                petal.mesh = petal_mesh
+                var a := TAU * float(i) / 5.0
+                petal.position = Vector3(cos(a) * 0.25, 1.30, sin(a) * 0.25)
+                petal.material_override = _mat(fruit_color)
+                petal.name = "HeartFlowerPetal"
+                root.add_child(petal)
+            _make_round_fruit(root, "HeartFlowerFruit", Vector3(0, 1.35, 0), fruit_color, 0.22, Vector3(1.0, 1.0, 0.72))
+        "stormberry":
+            for i in range(4):
+                var a := TAU * float(i) / 4.0
+                _make_round_fruit(root, "StormFruit", Vector3(cos(a) * 0.32, 1.18 + float(i % 2) * 0.20, sin(a) * 0.32), fruit_color, 0.19, Vector3.ONE)
+            var bolt := MeshInstance3D.new()
+            var bolt_mesh := PrismMesh.new()
+            bolt_mesh.size = Vector3(0.20, 0.72, 0.16)
+            bolt.mesh = bolt_mesh
+            bolt.position = Vector3(0, 1.78, 0)
+            bolt.rotation_degrees.z = 18.0
+            bolt.material_override = _mat(Color(0.78, 0.94, 1.0))
+            bolt.name = "StormBolt"
+            root.add_child(bolt)
+        "voidfruit":
+            _make_round_fruit(root, "VoidFruit", Vector3(0, 1.30, 0), fruit_color, 0.36, Vector3(1.0, 1.0, 1.0))
+            var halo := MeshInstance3D.new()
+            var halo_mesh := TorusMesh.new()
+            halo_mesh.inner_radius = 0.43
+            halo_mesh.outer_radius = 0.49
+            halo.mesh = halo_mesh
+            halo.position = Vector3(0, 1.30, 0)
+            halo.material_override = _mat(Color(0.22, 0.06, 0.42))
+            root.add_child(halo)
+        "rainbowcrystal":
+            for i in range(3):
+                var crystal := MeshInstance3D.new()
+                var crystal_mesh := PrismMesh.new()
+                crystal_mesh.size = Vector3(0.38, 0.95, 0.34)
+                crystal.mesh = crystal_mesh
+                crystal.position = Vector3(-0.34 + float(i) * 0.34, 1.12 + float(i % 2) * 0.20, 0)
+                crystal.rotation_degrees.z = -10.0 + float(i) * 10.0
+                crystal.material_override = _mat([Color(1.0, 0.24, 0.36), Color(0.25, 0.88, 0.48), Color(0.28, 0.52, 1.0)][i])
+                crystal.name = "RainbowCrystalFruit"
+                root.add_child(crystal)
+        "snowplum":
+            for i in range(3):
+                _make_round_fruit(root, "SnowPlumFruit", Vector3(-0.30 + float(i) * 0.30, 1.10 + float(i % 2) * 0.20, 0.08), fruit_color, 0.22, Vector3(0.9, 1.1, 0.9))
+            for i in range(6):
+                var flake := MeshInstance3D.new()
+                var flake_mesh := PrismMesh.new()
+                flake_mesh.size = Vector3(0.10, 0.48, 0.10)
+                flake.mesh = flake_mesh
+                flake.position = Vector3(cos(TAU * float(i) / 6.0) * 0.46, 1.42, sin(TAU * float(i) / 6.0) * 0.46)
+                flake.material_override = _mat(Color(0.88, 0.98, 1.0))
+                flake.name = "SnowFlake"
+                root.add_child(flake)
+        "runetree":
+            _box(root, Vector3(0, 1.05, 0), Vector3(0.72, 0.78, 0.72), stem_color, false, "RunePod")
+            _make_round_fruit(root, "RuneFruit", Vector3(0, 1.62, 0), fruit_color, 0.30, Vector3.ONE)
+            for i in range(4):
+                var rune := MeshInstance3D.new()
+                var rune_mesh := BoxMesh.new()
+                rune_mesh.size = Vector3(0.07, 0.48, 0.07)
+                rune.mesh = rune_mesh
+                rune.position = Vector3(cos(TAU * float(i) / 4.0) * 0.40, 1.12, sin(TAU * float(i) / 4.0) * 0.40)
+                rune.material_override = _mat(Color(1.0, 0.82, 0.28))
+                rune.name = "RuneMark"
+                root.add_child(rune)
+        "galaxypear":
+            for i in range(3):
+                var pear := MeshInstance3D.new()
+                var pear_mesh := SphereMesh.new()
+                pear_mesh.radius = 0.28
+                pear_mesh.height = 0.72
+                pear.mesh = pear_mesh
+                pear.position = Vector3(-0.34 + float(i) * 0.34, 1.28 + float(i % 2) * 0.18, 0)
+                pear.scale = Vector3(0.85, 1.0, 0.85)
+                pear.material_override = _mat(fruit_color)
+                pear.name = "GalaxyPearFruit"
+                root.add_child(pear)
+            var galaxy_ring := MeshInstance3D.new()
+            var galaxy_mesh := TorusMesh.new()
+            galaxy_mesh.inner_radius = 0.52
+            galaxy_mesh.outer_radius = 0.58
+            galaxy_ring.mesh = galaxy_mesh
+            galaxy_ring.position = Vector3(0, 1.42, 0)
+            galaxy_ring.material_override = _mat(Color(0.32, 0.72, 1.0))
+            root.add_child(galaxy_ring)
+        "divinelily":
+            for i in range(8):
+                var a := TAU * float(i) / 8.0
+                var petal := MeshInstance3D.new()
+                var petal_mesh := SphereMesh.new()
+                petal_mesh.radius = 0.30
+                petal_mesh.height = 0.12
+                petal.mesh = petal_mesh
+                petal.position = Vector3(cos(a) * 0.38, 0.78, sin(a) * 0.38)
+                petal.scale = Vector3(1.0, 0.7, 0.55)
+                petal.material_override = _mat(fruit_color)
+                petal.name = "DivineLilyPetal"
+                root.add_child(petal)
+            _make_round_fruit(root, "DivineLilyFruit", Vector3(0, 0.90, 0), Color(1.0, 0.62, 0.12), 0.22, Vector3.ONE)
+        "absolute":
+            _make_round_fruit(root, "AbsoluteFruit", Vector3(0, 1.68, 0), fruit_color, 0.40, Vector3(1.0, 1.0, 0.85))
+            for i in range(3):
+                var ring := MeshInstance3D.new()
+                var ring_mesh := TorusMesh.new()
+                ring_mesh.inner_radius = 0.44 + float(i) * 0.12
+                ring_mesh.outer_radius = 0.48 + float(i) * 0.12
+                ring.mesh = ring_mesh
+                ring.position = Vector3(0, 1.68, 0)
+                ring.rotation_degrees.x = 35.0 + float(i) * 55.0
+                ring.material_override = _mat([Color(0.95, 0.72, 0.20), Color(0.35, 0.82, 1.0), Color(0.72, 0.35, 1.0)][i])
+                ring.name = "AbsoluteHalo"
+                root.add_child(ring)
 
 
 func _make_small_fruit_tree(root: Node3D, kind: String) -> void:
