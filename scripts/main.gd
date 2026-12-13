@@ -2479,6 +2479,7 @@ func _make_common_crop_plant(root: Node3D, kind: String) -> void:
             var a := TAU * float(i) / 5.0
             _make_round_fruit(root, "RaspberryBead", Vector3(cos(a) * 0.34, 1.18, sin(a) * 0.34), Color(1.0, 0.24, 0.32), 0.07, Vector3.ONE)
 
+func _make_approved_crop_plant(root: Node3D, kind: String) -> void:
     # Девять новых одобренных растений — отдельные цвета, силуэты и плоды.
     var stem_color := Color(0.18, 0.42, 0.20)
     var fruit_color := Color(1.0, 0.35, 0.58)
