@@ -142,6 +142,12 @@ var cat_count := 0
 var dog_timer := 0.0
 var cat_timer := 0.0
 var pet_visual_root: Node3D
+var pet_wander_targets: Dictionary = {}
+var pet_idle_timers: Dictionary = {}
+var playground_purchased := false
+var playground_root: Node3D
+var playground_wheel: Node3D
+var playground_carousel: Node3D
 var save_dialog: Window
 var autosave_checkbox: CheckBox
 const SAVE_PATH := "user://save_slot_1.json"
@@ -171,6 +177,11 @@ func _process(delta: float) -> void:
         if cat_timer >= 30.0:
             cat_timer = 0.0
             _cat_apply_random_mutation()
+    _update_pet_wander(delta)
+    if is_instance_valid(playground_wheel):
+        playground_wheel.rotate_z(delta * 0.32)
+    if is_instance_valid(playground_carousel):
+        playground_carousel.rotate_y(delta * 0.65)
     var garden_growth_bonus := 1.0
     if _has_booster("crystalbush"):
         garden_growth_bonus = 1.0 + 0.20 * _get_booster_mutation_multiplier("crystalbush")
@@ -282,7 +293,7 @@ func _make_world() -> void:
     _make_cloud_cluster(Vector3(18.0, 16.0, 13.0), 1.05)
     _make_cloud_cluster(Vector3(0.0, 20.0, -21.0), 0.75)
 
-    _box(self, Vector3(0, -0.25, 0), Vector3(48, 0.5, 48), Color(0.28, 0.55, 0.24), true, "Grass")
+    _box(self, Vector3(8, -0.25, 0), Vector3(64, 0.5, 48), Color(0.28, 0.55, 0.24), true, "Grass")
     _box(self, Vector3(0, -0.05, 0), Vector3(13, 0.08, 34), Color(0.48, 0.43, 0.34), false, "Path")
     _box(self, Vector3(0, -0.04, 0), Vector3(34, 0.08, 13), Color(0.48, 0.43, 0.34), false, "CrossPath")
 
@@ -524,11 +535,11 @@ func _make_tree(pos: Vector3) -> void:
     add_child(crown)
 
 func _make_fence() -> void:
-    for i in range(-11, 12):
+    for i in range(-23, 40):
         _box(self, Vector3(i * 1.0, 0.45, -22), Vector3(0.12, 0.9, 0.12), Color(0.55, 0.35, 0.18), false)
         _box(self, Vector3(i * 1.0, 0.45, 22), Vector3(0.12, 0.9, 0.12), Color(0.55, 0.35, 0.18), false)
-    _box(self, Vector3(0, 0.65, -22), Vector3(23, 0.12, 0.12), Color(0.55, 0.35, 0.18), false)
-    _box(self, Vector3(0, 0.65, 22), Vector3(23, 0.12, 0.12), Color(0.55, 0.35, 0.18), false)
+    _box(self, Vector3(8, 0.65, -22), Vector3(63, 0.12, 0.12), Color(0.55, 0.35, 0.18), false)
+    _box(self, Vector3(8, 0.65, 22), Vector3(63, 0.12, 0.12), Color(0.55, 0.35, 0.18), false)
 
 func _make_ui() -> void:
     var layer := CanvasLayer.new()
@@ -693,6 +704,10 @@ func _make_ui() -> void:
     unlock_item_button.custom_minimum_size = Vector2(0, 54)
     unlock_item_button.pressed.connect(_use_unlock_item)
     shop_item_panel.add_child(unlock_item_button)
+    var playground_button := Button.new()
+    playground_button.custom_minimum_size = Vector2(0, 58)
+    playground_button.pressed.connect(_buy_playground)
+    shop_item_panel.add_child(playground_button)
     shop_item_panel.hide()
 
     var shop_close_button := Button.new()
@@ -1089,7 +1104,7 @@ func _cat_apply_random_mutation() -> void:
         var tween := create_tween()
         tween.tween_property(cat_model, "global_position", target["root"].global_position + Vector3(0, 0.45, 0), 0.7)
         tween.tween_callback(func(): _finish_cat_mutation(target, chosen_mutation))
-        tween.tween_property(cat_model, "position", Vector3(0.85, 0.0, 0.55), 0.7)
+        tween.tween_property(cat_model, "global_position", player.global_position + Vector3(3.0, 0.0, -2.5), 0.7)
     else:
         _finish_cat_mutation(target, chosen_mutation)
 
@@ -1119,18 +1134,51 @@ func _refresh_pet_visuals() -> void:
         return
     if is_instance_valid(pet_visual_root):
         pet_visual_root.queue_free()
+    pet_wander_targets.clear()
+    pet_idle_timers.clear()
     pet_visual_root = Node3D.new()
     pet_visual_root.name = "PetCompanions"
-    player.add_child(pet_visual_root)
+    add_child(pet_visual_root)
     if dog_count > 0:
-        _make_pet_model(pet_visual_root, "dog", Vector3(-0.85, 0.0, 0.55), dog_count)
+        _make_pet_model(pet_visual_root, "dog", Vector3(-3.0, 0.0, 2.5), dog_count)
     if cat_count > 0:
-        _make_pet_model(pet_visual_root, "cat", Vector3(0.85, 0.0, 0.55), cat_count)
+        _make_pet_model(pet_visual_root, "cat", Vector3(3.0, 0.0, -2.5), cat_count)
+    for pet in pet_visual_root.get_children():
+        pet_wander_targets[pet.name] = pet.global_position
+        pet_idle_timers[pet.name] = randf_range(1.0, 4.0)
+
+
+func _update_pet_wander(delta: float) -> void:
+    if not is_instance_valid(pet_visual_root) or not is_instance_valid(player):
+        return
+    for pet in pet_visual_root.get_children():
+        if not pet is Node3D:
+            continue
+        var key := str(pet.name)
+        var idle := float(pet_idle_timers.get(key, 0.0)) - delta
+        var target: Vector3 = pet_wander_targets.get(key, pet.global_position)
+        if idle <= 0.0 or pet.global_position.distance_to(target) < 0.22:
+            var angle := randf_range(0.0, TAU)
+            var distance := randf_range(2.0, 6.0)
+            target = player.global_position + Vector3(cos(angle) * distance, 0.0, sin(angle) * distance)
+            target.x = clampf(target.x, -20.0, 20.0)
+            target.z = clampf(target.z, -19.0, 19.0)
+            pet_wander_targets[key] = target
+            pet_idle_timers[key] = randf_range(3.0, 7.0)
+        else:
+            pet_idle_timers[key] = idle
+        var delta_pos := target - pet.global_position
+        delta_pos.y = 0.0
+        if delta_pos.length() > 0.22:
+            pet.global_position += delta_pos.normalized() * minf(delta * 1.25, delta_pos.length())
+            pet.rotation.y = atan2(-delta_pos.x, -delta_pos.z)
+        else:
+            pet.scale.y = lerpf(pet.scale.y, 0.78, minf(delta * 2.0, 1.0))
 
 
 func _make_pet_model(parent: Node3D, pet_type: String, offset: Vector3, amount: int) -> void:
     var pet := Node3D.new()
-    pet.position = offset
+    pet.position = player.global_position + offset
     pet.name = "DogPet" if pet_type == "dog" else "CatPet"
     parent.add_child(pet)
     var body := MeshInstance3D.new()
@@ -1284,6 +1332,10 @@ func _update_shop_labels() -> void:
     if is_instance_valid(unlock_item_button):
         unlock_item_button.text = ("Отменить разблокировку" if unlock_mode_active else "🔓 Использовать замок для разблокировки")
         unlock_item_button.disabled = lock_item_count <= 0
+    var playground_button := shop_item_panel.get_child(shop_item_panel.get_child_count() - 1) as Button
+    if is_instance_valid(playground_button):
+        playground_button.text = "🎡 Детская площадка — куплено" if playground_purchased else "🎠 Купить детскую площадку — 1 500 монет"
+        playground_button.disabled = playground_purchased
     _update_cosmetic_labels()
     var prices := [100, 200, 350, 550]
     var bed_status := ""
@@ -1320,6 +1372,84 @@ func _buy_bed_upgrade() -> void:
     _update_shop_labels()
     _update_hud()
     _say("Готово! В саду появилось ещё 4 грядки.")
+
+
+func _buy_playground() -> void:
+    if playground_purchased:
+        _say("Детская площадка уже куплена!")
+        return
+    if coins < 1500:
+        _say("Не хватает монет! Для площадки нужно 1 500.")
+        return
+    coins -= 1500
+    playground_purchased = true
+    _build_playground()
+    _update_shop_labels()
+    _update_hud()
+    _save_game(false)
+    _say("🎡 Детская площадка построена на дальнем краю карты!")
+
+
+func _build_playground() -> void:
+    if is_instance_valid(playground_root):
+        return
+    playground_root = Node3D.new()
+    playground_root.name = "FloatingPlayground"
+    playground_root.position = Vector3(39.0, 5.0, 0.0)
+    add_child(playground_root)
+    var grass := _box(playground_root, Vector3.ZERO, Vector3(30, 1.0, 27), Color(0.30, 0.66, 0.30), true, "IslandGrass")
+    _box(playground_root, Vector3(0, -0.65, 0), Vector3(30.5, 1.0, 27.5), Color(0.48, 0.34, 0.22), false, "IslandRock")
+    # A raised walkway and broad steps connect the new island to the expanded map.
+    for i in range(7):
+        _box(self, Vector3(22.0 + float(i) * 2.5, 0.7 + float(i) * 0.62, 0), Vector3(2.8, 0.35, 4.0), Color(0.62, 0.48, 0.30), true, "PlaygroundBridgeStep")
+    var wheel_base := _box(playground_root, Vector3(-7.0, 1.2, -3.0), Vector3(2.2, 2.4, 2.2), Color(0.55, 0.36, 0.22), true, "FerrisWheelBase")
+    playground_wheel = Node3D.new()
+    playground_wheel.name = "FerrisWheelRotating"
+    playground_wheel.position = Vector3(-7.0, 7.0, -3.0)
+    playground_root.add_child(playground_wheel)
+    var rim := MeshInstance3D.new()
+    var rim_mesh := TorusMesh.new()
+    rim_mesh.inner_radius = 3.4
+    rim_mesh.outer_radius = 3.7
+    rim.mesh = rim_mesh
+    rim.rotation_degrees.x = 90
+    rim.material_override = _mat(Color(0.95, 0.35, 0.18))
+    playground_wheel.add_child(rim)
+    for i in range(8):
+        var a := TAU * float(i) / 8.0
+        var spoke := _box(playground_wheel, Vector3(cos(a) * 1.8, sin(a) * 1.8, 0), Vector3(0.12, 7.0, 0.12), Color(0.95, 0.78, 0.28), false, "WheelSpoke")
+        spoke.rotation.z = -a
+        var seat := _box(playground_wheel, Vector3(cos(a) * 3.55, sin(a) * 3.55, 0.0), Vector3(0.9, 0.75, 0.9), [Color(0.15,0.65,0.95),Color(0.95,0.25,0.35),Color(0.95,0.75,0.15),Color(0.35,0.8,0.35)][i % 4], true, "FerrisSeat")
+    for side in [-1.0, 1.0]:
+        _box(playground_root, Vector3(-7.0 + side * 0.65, 4.2, -3.0), Vector3(0.22, 5.8, 0.22), Color(0.42, 0.42, 0.48), false, "WheelSupport")
+    playground_carousel = Node3D.new()
+    playground_carousel.name = "CarouselRotating"
+    playground_carousel.position = Vector3(5.0, 1.0, -3.0)
+    playground_root.add_child(playground_carousel)
+    var carousel_deck := _box(playground_carousel, Vector3(0, 0.35, 0), Vector3(5.2, 0.35, 5.2), Color(0.95, 0.72, 0.22), true, "CarouselDeck")
+    for i in range(6):
+        var a := TAU * float(i) / 6.0
+        var seat := _box(playground_carousel, Vector3(cos(a) * 2.0, 0.9, sin(a) * 2.0), Vector3(0.85, 0.9, 0.85), [Color(0.95,0.25,0.35),Color(0.15,0.65,0.95),Color(0.35,0.8,0.35)][i % 3], true, "CarouselSeat")
+        _box(playground_carousel, Vector3(cos(a) * 2.0, 1.65, sin(a) * 2.0), Vector3(0.12, 1.3, 0.12), Color(0.9,0.85,0.55), false, "CarouselPole")
+    _box(playground_root, Vector3(0, 0.7, 7.0), Vector3(5.5, 0.6, 2.0), Color(0.55, 0.32, 0.16), true, "BenchSeat")
+    _box(playground_root, Vector3(0, 1.25, 7.8), Vector3(5.5, 1.0, 0.25), Color(0.55, 0.32, 0.16), false, "BenchBack")
+    # Swing set with two seats.
+    _box(playground_root, Vector3(8.0, 3.1, 7.0), Vector3(0.22, 6.0, 0.22), Color(0.2,0.35,0.75), false, "SwingBeam")
+    _box(playground_root, Vector3(8.0, 5.9, 7.0), Vector3(5.0, 0.25, 0.25), Color(0.2,0.35,0.75), false, "SwingTop")
+    for x in [6.5, 9.5]:
+        _box(playground_root, Vector3(x, 3.9, 7.0), Vector3(0.10, 3.8, 0.10), Color(0.85,0.85,0.9), false, "SwingChain")
+        _box(playground_root, Vector3(x, 1.9, 7.0), Vector3(1.0, 0.22, 0.8), Color(0.95,0.35,0.25), true, "SwingSeat")
+    # Slide, ladder and colorful climbing structure.
+    _box(playground_root, Vector3(-1.0, 2.0, 7.0), Vector3(2.4, 0.3, 3.8), Color(0.15,0.65,0.95), true, "Slide")
+    _box(playground_root, Vector3(-2.2, 2.1, 5.5), Vector3(0.25, 3.5, 0.25), Color(0.95,0.65,0.15), false, "SlideLadder")
+    for z in [4.8,5.5,6.2,6.9]:
+        _box(playground_root, Vector3(-2.2, 0.8, z), Vector3(0.9,0.12,0.12), Color(0.95,0.65,0.15), false, "LadderRung")
+    var sign := Label3D.new()
+    sign.text = "ДЕТСКАЯ ПЛОЩАДКА 🎡"
+    sign.position = Vector3(0, 3.0, -11.0)
+    sign.font_size = 48
+    sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    playground_root.add_child(sign)
 
 
 func _open_shop() -> void:
@@ -2219,7 +2349,7 @@ func _save_game(show_message: bool = true) -> void:
     var player_position := [0.0, 0.0, 0.0]
     if is_instance_valid(player):
         player_position = [player.global_position.x, player.global_position.y, player.global_position.z]
-    var data := {"version": 1, "coins": coins, "seeds": seeds, "dog_count": dog_count, "cat_count": cat_count, "lock_item_count": lock_item_count, "extra_bed_tier": extra_bed_tier, "growth_speed_tier": growth_speed_tier, "wizard_hat_purchased": wizard_hat_purchased, "palm_hoodie_purchased": palm_hoodie_purchased, "wizard_hat_equipped": wizard_hat_equipped, "palm_hoodie_equipped": palm_hoodie_equipped, "plant_index": plant_index, "recent_rolls": recent_rolls, "player_position": player_position, "plots": saved_plots}
+    var data := {"version": 1, "coins": coins, "seeds": seeds, "dog_count": dog_count, "cat_count": cat_count, "playground_purchased": playground_purchased, "lock_item_count": lock_item_count, "extra_bed_tier": extra_bed_tier, "growth_speed_tier": growth_speed_tier, "wizard_hat_purchased": wizard_hat_purchased, "palm_hoodie_purchased": palm_hoodie_purchased, "wizard_hat_equipped": wizard_hat_equipped, "palm_hoodie_equipped": palm_hoodie_equipped, "plant_index": plant_index, "recent_rolls": recent_rolls, "player_position": player_position, "plots": saved_plots}
     var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
     if file == null:
         if show_message:
@@ -2248,6 +2378,14 @@ func _load_game() -> void:
     lock_item_count = maxi(int(parsed.get("lock_item_count", 0)), 0)
     dog_count = maxi(int(parsed.get("dog_count", 0)), 0)
     cat_count = maxi(int(parsed.get("cat_count", 0)), 0)
+    playground_purchased = bool(parsed.get("playground_purchased", false))
+    if is_instance_valid(playground_root):
+        playground_root.queue_free()
+        playground_root = null
+        playground_wheel = null
+        playground_carousel = null
+    if playground_purchased:
+        _build_playground()
     dog_timer = 0.0
     cat_timer = 0.0
     lock_mode_active = false
