@@ -147,9 +147,12 @@ func _process(delta: float) -> void:
         if autosave_elapsed >= AUTOSAVE_INTERVAL:
             autosave_elapsed = 0.0
             _save_game(false)
+    var garden_growth_bonus := 1.0
+    if _has_booster("crystalbush"):
+        garden_growth_bonus = 1.2
     for plot in plots:
         if plot["planted"] and not plot["ripe"]:
-            plot["growth"] = minf(plot["growth"] + delta * growth_speed_multiplier, GROW_SECONDS)
+            plot["growth"] = minf(plot["growth"] + delta * growth_speed_multiplier * garden_growth_bonus, GROW_SECONDS)
             if plot["growth"] >= GROW_SECONDS:
                 plot["ripe"] = true
                 _set_plant_look(plot, true)
@@ -726,49 +729,64 @@ func _interact() -> void:
         plot["growth"] = 0.0
         plot["watered"] = false
         var roll := crop_rng.randf_range(0.0, 100.0)
-        # Старые шансы уменьшены пропорционально до 93%, горох занимает 7%.
-        if roll < 27.9:
-            plot["kind"] = "regular"
-        elif roll < 46.5:
-            plot["kind"] = "banana"
-        elif roll < 55.8:
-            plot["kind"] = "dragon"
-        elif roll < 66.96:
-            plot["kind"] = "apple"
-        elif roll < 74.4:
-            plot["kind"] = "orange"
-        elif roll < 79.98:
-            plot["kind"] = "grapes"
-        elif roll < 83.7:
-            plot["kind"] = "watermelon"
-        elif roll < 86.49:
-            plot["kind"] = "pineapple"
-        elif roll < 88.35:
-            plot["kind"] = "kiwi"
-        elif roll < 89.745:
-            plot["kind"] = "mango"
-        elif roll < 90.675:
-            plot["kind"] = "peach"
-        elif roll < 91.605:
-            plot["kind"] = "cherry"
-        elif roll < 93.0:
-            plot["kind"] = "starfruit"
+        # Бустеры занимают 5% выпадений; обычные растения сохраняют прежние пропорции.
+        if roll >= 95.0:
+            var booster_roll := roll - 95.0
+            if booster_roll < 1.5 and not _has_booster("goldflower"):
+                plot["kind"] = "goldflower"
+            elif booster_roll < 3.0 and not _has_booster("crystalbush"):
+                plot["kind"] = "crystalbush"
+            elif booster_roll < 3.5 and not _has_booster("rainbowtree"):
+                plot["kind"] = "rainbowtree"
+            elif booster_roll < 5.0 and not _has_booster("shadowmushroom"):
+                plot["kind"] = "shadowmushroom"
+            else:
+                plot["kind"] = "regular"
         else:
-            plot["kind"] = "peas"
+            var normal_roll := roll / 95.0 * 100.0
+            if normal_roll < 27.9:
+                plot["kind"] = "regular"
+            elif normal_roll < 46.5:
+                plot["kind"] = "banana"
+            elif normal_roll < 55.8:
+                plot["kind"] = "dragon"
+            elif normal_roll < 66.96:
+                plot["kind"] = "apple"
+            elif normal_roll < 74.4:
+                plot["kind"] = "orange"
+            elif normal_roll < 79.98:
+                plot["kind"] = "grapes"
+            elif normal_roll < 83.7:
+                plot["kind"] = "watermelon"
+            elif normal_roll < 86.49:
+                plot["kind"] = "pineapple"
+            elif normal_roll < 88.35:
+                plot["kind"] = "kiwi"
+            elif normal_roll < 89.745:
+                plot["kind"] = "mango"
+            elif normal_roll < 90.675:
+                plot["kind"] = "peach"
+            elif normal_roll < 91.605:
+                plot["kind"] = "cherry"
+            elif normal_roll < 93.0:
+                plot["kind"] = "starfruit"
+            else:
+                plot["kind"] = "peas"
         var mutations: Array[String] = []
-        if crop_rng.randf_range(0.0, 100.0) < 35.0:
+        var mutation_bonus := 5.0 if _has_booster("rainbowtree") else 0.0
+        if _roll_mutation(35.0, mutation_bonus):
             mutations.append("gold")
-        if crop_rng.randf_range(0.0, 100.0) < 10.0:
+        if _roll_mutation(10.0, mutation_bonus):
             mutations.append("diamond")
-        if crop_rng.randf_range(0.0, 100.0) < 20.0:
+        if _roll_mutation(20.0, mutation_bonus):
             mutations.append("big")
-        if crop_rng.randf_range(0.0, 100.0) < 5.0:
+        if _roll_mutation(5.0, mutation_bonus):
             mutations.append("rainbow")
-        if crop_rng.randf_range(0.0, 100.0) < 1.0:
+        if _roll_mutation(1.0, mutation_bonus):
             mutations.append("colossal")
-        if crop_rng.randf_range(0.0, 100.0) < 7.0:
+        if _roll_mutation(7.0, mutation_bonus):
             mutations.append("huge")
-        if crop_rng.randf_range(0.0, 100.0) < 30.0:
+        if _roll_mutation(30.0, mutation_bonus):
             mutations.append("frozen")
         plot["mutation"] = mutations
         var rolled_crop := _crop_info(str(plot["kind"]), mutations)
@@ -782,6 +800,10 @@ func _interact() -> void:
     elif plot["ripe"]:
         var crop_data := _crop_info(str(plot["kind"]), plot.get("mutation", []))
         var reward: int = int(crop_data["price"])
+        if _has_booster("goldflower"):
+            reward = int(round(float(reward) * 1.15))
+        if _has_booster("shadowmushroom"):
+            reward = int(round(float(reward) * 1.10))
         var crop_name: String = str(crop_data["name"])
         plant_index[crop_name] = int(plant_index.get(crop_name, 0)) + 1
         plot["planted"] = false
@@ -1090,7 +1112,11 @@ func _crop_info(kind: String, mutation: Variant = []) -> Dictionary:
         "peach": {"name": "Персик", "price": 50},
         "cherry": {"name": "Вишня", "price": 60},
         "starfruit": {"name": "Карамбола", "price": 80},
-        "peas": {"name": "Горох", "price": 19}
+        "peas": {"name": "Горох", "price": 19},
+        "goldflower": {"name": "Золотой цветок", "price": 20},
+        "crystalbush": {"name": "Кристаллический куст", "price": 30},
+        "rainbowtree": {"name": "Радужное дерево", "price": 65},
+        "shadowmushroom": {"name": "Теневой гриб", "price": 40}
     }
     var result: Dictionary = crops.get(kind, {"name": "Неизвестный фрукт", "price": 1}).duplicate()
     var mutation_data := {
@@ -1219,6 +1245,14 @@ func _spawn_new_crop_visual(root: Node3D, kind: String) -> void:
             _make_starfruit_plant(root)
         "peas":
             _make_pea_plant(root)
+        "goldflower":
+            _make_booster_plant(root, "goldflower")
+        "crystalbush":
+            _make_booster_plant(root, "crystalbush")
+        "rainbowtree":
+            _make_booster_plant(root, "rainbowtree")
+        "shadowmushroom":
+            _make_booster_plant(root, "shadowmushroom")
         _:
             _make_small_fruit_tree(root, "apple")
 
@@ -1366,6 +1400,81 @@ func _make_starfruit_plant(root: Node3D) -> void:
     leaf_top.rotation.z = -0.5
     leaf_top.material_override = _mat(Color(0.12, 0.50, 0.16))
     root.add_child(leaf_top)
+
+
+func _make_booster_plant(root: Node3D, kind: String) -> void:
+    var stem_color := Color(0.16, 0.48, 0.18)
+    var bloom_color := Color(1.0, 0.72, 0.08)
+    if kind == "crystalbush":
+        bloom_color = Color(0.20, 0.82, 1.0)
+    elif kind == "rainbowtree":
+        bloom_color = Color(0.82, 0.28, 1.0)
+    elif kind == "shadowmushroom":
+        bloom_color = Color(0.30, 0.12, 0.48)
+    _box(root, Vector3(0, 0.48, 0), Vector3(0.14, 0.95, 0.14), stem_color, false, "BoosterStem")
+    for i in range(5):
+        var angle := TAU * float(i) / 5.0
+        _make_leaf(root, Vector3(cos(angle) * 0.38, 0.72, sin(angle) * 0.38), stem_color, Vector3(0.9, 0.5, 0.7))
+    if kind == "shadowmushroom":
+        var cap := MeshInstance3D.new()
+        var cap_mesh := SphereMesh.new()
+        cap_mesh.radius = 0.48
+        cap_mesh.height = 0.42
+        cap.mesh = cap_mesh
+        cap.position = Vector3(0, 1.12, 0)
+        cap.scale = Vector3(1.0, 0.65, 1.0)
+        cap.material_override = _mat(bloom_color)
+        cap.name = "BoosterMushroomCap"
+        root.add_child(cap)
+        var spots := [Vector3(-0.2, 1.25, 0.25), Vector3(0.18, 1.28, 0.20), Vector3(0.0, 1.32, -0.22)]
+        for spot in spots:
+            _make_round_fruit(root, "BoosterSpot", spot, Color(0.82, 0.58, 1.0), 0.055, Vector3.ONE)
+    elif kind == "crystalbush":
+        for i in range(3):
+            var crystal := MeshInstance3D.new()
+            var crystal_mesh := PrismMesh.new()
+            crystal_mesh.size = Vector3(0.34, 0.9, 0.34)
+            crystal.mesh = crystal_mesh
+            crystal.position = Vector3(-0.28 + float(i) * 0.28, 0.92 + float(i % 2) * 0.18, 0)
+            crystal.rotation_degrees.z = -8.0 + float(i) * 8.0
+            crystal.material_override = _mat(bloom_color)
+            crystal.name = "BoosterCrystal"
+            root.add_child(crystal)
+    elif kind == "rainbowtree":
+        for i in range(5):
+            var orb := MeshInstance3D.new()
+            var orb_mesh := SphereMesh.new()
+            orb_mesh.radius = 0.20
+            orb.mesh = orb_mesh
+            orb.position = Vector3(cos(TAU * float(i) / 5.0) * 0.38, 1.35 + float(i % 2) * 0.12, sin(TAU * float(i) / 5.0) * 0.38)
+            orb.material_override = _mat([Color(1, 0.2, 0.2), Color(1, 0.65, 0.1), Color(0.3, 0.9, 0.3), Color(0.2, 0.55, 1), Color(0.75, 0.3, 1)][i])
+            orb.name = "BoosterRainbowFruit"
+            root.add_child(orb)
+    else:
+        for i in range(6):
+            var petal := MeshInstance3D.new()
+            var petal_mesh := SphereMesh.new()
+            petal_mesh.radius = 0.22
+            petal_mesh.height = 0.12
+            petal.mesh = petal_mesh
+            var angle := TAU * float(i) / 6.0
+            petal.position = Vector3(cos(angle) * 0.27, 1.25, sin(angle) * 0.27)
+            petal.scale = Vector3(1.0, 0.7, 0.65)
+            petal.material_override = _mat(bloom_color)
+            petal.name = "BoosterPetal"
+            root.add_child(petal)
+        _make_round_fruit(root, "BoosterFlowerCenter", Vector3(0, 1.27, 0), Color(0.95, 0.32, 0.08), 0.15, Vector3.ONE)
+
+
+func _has_booster(kind: String) -> bool:
+    for plot in plots:
+        if bool(plot.get("planted", false)) and str(plot.get("kind", "")) == kind:
+            return true
+    return false
+
+
+func _roll_mutation(base_chance: float, bonus: float) -> bool:
+    return crop_rng.randf_range(0.0, 100.0) < minf(base_chance + bonus, 100.0)
 
 
 func _make_leaf(root: Node3D, pos: Vector3, color: Color, leaf_scale: Vector3) -> void:
