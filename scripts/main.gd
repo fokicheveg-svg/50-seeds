@@ -1182,7 +1182,7 @@ func _update_pet_wander(delta: float) -> void:
             pet_idle_timers[key] = randf_range(3.0, 7.0)
         else:
             pet_idle_timers[key] = idle
-        var delta_pos := target - pet.global_position
+        var delta_pos: Vector3 = target - pet.global_position
         delta_pos.y = 0.0
         if delta_pos.length() > 0.22:
             pet.global_position += delta_pos.normalized() * minf(delta * 1.25, delta_pos.length())
