@@ -765,6 +765,12 @@ func _interact() -> void:
     if plot.is_empty():
         _say("Подойди поближе к грядке.")
         return
+    if lock_mode_active and not bool(plot.get("planted", false)):
+        _say("Рядом нет растения для замка. Подойди к посаженному растению.")
+        return
+    if lock_mode_active and bool(plot.get("locked", false)):
+        _say("Это растение уже заблокировано!")
+        return
     if lock_mode_active and bool(plot.get("planted", false)):
         plot["locked"] = true
         lock_item_count = maxi(lock_item_count - 1, 0)
