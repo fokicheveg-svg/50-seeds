@@ -1015,73 +1015,76 @@ func _interact() -> void:
             else:
                 plot["kind"] = "regular"
         else:
-            var normal_roll := adjusted_roll / 95.0 * 99.783
-            if normal_roll < 27.9:
-                plot["kind"] = "regular"
-            elif normal_roll < 46.5:
-                plot["kind"] = "banana"
-            elif normal_roll < 55.8:
-                plot["kind"] = "dragon"
-            elif normal_roll < 66.96:
-                plot["kind"] = "apple"
-            elif normal_roll < 74.4:
-                plot["kind"] = "orange"
-            elif normal_roll < 79.98:
-                plot["kind"] = "grapes"
-            elif normal_roll < 83.7:
-                plot["kind"] = "watermelon"
-            elif normal_roll < 86.49:
-                plot["kind"] = "pineapple"
-            elif normal_roll < 88.35:
-                plot["kind"] = "kiwi"
-            elif normal_roll < 89.745:
-                plot["kind"] = "mango"
-            elif normal_roll < 90.675:
-                plot["kind"] = "peach"
-            elif normal_roll < 91.605:
-                plot["kind"] = "cherry"
-            elif normal_roll < 93.0:
-                plot["kind"] = "starfruit"
-            elif normal_roll < 99.0:
-                plot["kind"] = "peas"
-            elif normal_roll < 99.35:
-                plot["kind"] = "moonberry"
-            elif normal_roll < 99.55:
-                plot["kind"] = "emberpepper"
-            elif normal_roll < 99.70:
-                plot["kind"] = "crystalpear"
-            elif normal_roll < 99.80:
-                plot["kind"] = "cloudberry"
-            elif normal_roll < 99.87:
-                plot["kind"] = "sunlotus"
-            elif normal_roll < 99.92:
-                plot["kind"] = "ghostberry"
-            elif normal_roll < 99.95:
-                plot["kind"] = "meteorfruit"
-            elif normal_roll < 99.97:
-                plot["kind"] = "voidorchid"
-            elif normal_roll < 99.985:
-                plot["kind"] = "ancientseed"
-            elif normal_roll < 99.985:
-                plot["kind"] = "aurorafruit"
-            elif normal_roll < 99.865:
-                plot["kind"] = "heartflower"
-            elif normal_roll < 99.915:
-                plot["kind"] = "stormberry"
-            elif normal_roll < 99.940:
-                plot["kind"] = "voidfruit"
-            elif normal_roll < 99.960:
-                plot["kind"] = "rainbowcrystal"
-            elif normal_roll < 99.975:
-                plot["kind"] = "snowplum"
-            elif normal_roll < 99.987:
-                plot["kind"] = "runetree"
-            elif normal_roll < 99.996:
-                plot["kind"] = "galaxypear"
-            elif normal_roll < 99.999:
-                plot["kind"] = "divinelily"
+            var normal_roll := adjusted_roll / 95.0 * 100.0
+            if normal_roll >= 99.783:
+                if normal_roll < 99.863:
+                    plot["kind"] = "heartflower"
+                elif normal_roll < 99.913:
+                    plot["kind"] = "stormberry"
+                elif normal_roll < 99.938:
+                    plot["kind"] = "voidfruit"
+                elif normal_roll < 99.958:
+                    plot["kind"] = "rainbowcrystal"
+                elif normal_roll < 99.973:
+                    plot["kind"] = "snowplum"
+                elif normal_roll < 99.985:
+                    plot["kind"] = "runetree"
+                elif normal_roll < 99.994:
+                    plot["kind"] = "galaxypear"
+                elif normal_roll < 99.999:
+                    plot["kind"] = "divinelily"
+                else:
+                    plot["kind"] = "absolute"
             else:
-                plot["kind"] = "absolute"
+                normal_roll = normal_roll / 99.783 * 100.0
+                if normal_roll < 27.9:
+                    plot["kind"] = "regular"
+                elif normal_roll < 46.5:
+                    plot["kind"] = "banana"
+                elif normal_roll < 55.8:
+                    plot["kind"] = "dragon"
+                elif normal_roll < 66.96:
+                    plot["kind"] = "apple"
+                elif normal_roll < 74.4:
+                    plot["kind"] = "orange"
+                elif normal_roll < 79.98:
+                    plot["kind"] = "grapes"
+                elif normal_roll < 83.7:
+                    plot["kind"] = "watermelon"
+                elif normal_roll < 86.49:
+                    plot["kind"] = "pineapple"
+                elif normal_roll < 88.35:
+                    plot["kind"] = "kiwi"
+                elif normal_roll < 89.745:
+                    plot["kind"] = "mango"
+                elif normal_roll < 90.675:
+                    plot["kind"] = "peach"
+                elif normal_roll < 91.605:
+                    plot["kind"] = "cherry"
+                elif normal_roll < 93.0:
+                    plot["kind"] = "starfruit"
+                elif normal_roll < 99.0:
+                    plot["kind"] = "peas"
+                elif normal_roll < 99.35:
+                    plot["kind"] = "moonberry"
+                elif normal_roll < 99.55:
+                    plot["kind"] = "emberpepper"
+                elif normal_roll < 99.70:
+                    plot["kind"] = "crystalpear"
+                elif normal_roll < 99.80:
+                    plot["kind"] = "cloudberry"
+                elif normal_roll < 99.87:
+                    plot["kind"] = "sunlotus"
+                elif normal_roll < 99.92:
+                    plot["kind"] = "ghostberry"
+                elif normal_roll < 99.95:
+                    plot["kind"] = "meteorfruit"
+                elif normal_roll < 99.97:
+                    plot["kind"] = "voidorchid"
+                elif normal_roll < 99.985:
+                    plot["kind"] = "ancientseed"
+                else:
+                    plot["kind"] = "aurorafruit"
         var mutations: Array[String] = []
         var mutation_bonus := 5.0 * _get_booster_mutation_multiplier("rainbowtree") if _has_booster("rainbowtree") else 0.0
         if _roll_mutation(35.0, mutation_bonus):
