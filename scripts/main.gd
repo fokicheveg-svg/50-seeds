@@ -261,7 +261,6 @@ func _make_world() -> void:
     sky_material.sun_curve = 0.12
     var sky := Sky.new()
     sky.sky_material = sky_material
-    sky.rotation = Vector3(0.0, deg_to_rad(-30.0), 0.0)
     environment.sky = sky
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     environment.ambient_light_color = Color(0.72, 0.80, 0.92)
