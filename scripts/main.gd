@@ -1442,8 +1442,8 @@ func _dragon_roar_fire() -> void:
     var roar_mesh := SphereMesh.new()
     roar_mesh.radius = 1.0
     roar.mesh = roar_mesh
-    roar.position = dragon.position + Vector3(0, -3.2, -0.5)
-    roar.scale = Vector3(3.0, 0.12, 3.0)
+    roar.position = dragon.position + Vector3(0, -4.5, -0.5)
+    roar.scale = Vector3(2.5, 0.12, 2.5)
     var roar_material := _mat(Color(1.0, 0.28, 0.025, 0.72))
     roar_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     roar.material_override = roar_material
