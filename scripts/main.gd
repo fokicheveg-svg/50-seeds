@@ -1423,7 +1423,7 @@ func _dragon_roar_fire() -> void:
         if not is_instance_valid(plot_root):
             continue
         var offset: Vector3 = plot_root.global_position - dragon.global_position
-        if absf(offset.x) > 2.5 or absf(offset.z) > 2.5:
+        if absf(offset.x) > 6.0 or absf(offset.z) > 6.0:
             continue
         var current: Array = plot.get("mutation", []) if plot.get("mutation", []) is Array else []
         if current.has("fire"):
@@ -1443,7 +1443,7 @@ func _dragon_roar_fire() -> void:
     roar_mesh.radius = 1.0
     roar.mesh = roar_mesh
     roar.position = dragon.position + Vector3(0, -4.5, -0.5)
-    roar.scale = Vector3(2.5, 0.12, 2.5)
+    roar.scale = Vector3(6.0, 0.12, 6.0)
     var roar_material := _mat(Color(1.0, 0.28, 0.025, 0.72))
     roar_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     roar.material_override = roar_material
@@ -1456,7 +1456,7 @@ func _dragon_roar_fire() -> void:
     roar_text.modulate = Color(1.0, 0.38, 0.08)
     pet_visual_root.add_child(roar_text)
     var tween := create_tween()
-    tween.tween_property(roar, "scale", Vector3(2.2, 0.9, 3.2), 0.45)
+    tween.tween_property(roar, "scale", Vector3(5.5, 0.9, 6.5), 0.45)
     tween.tween_property(roar_material, "albedo_color:a", 0.0, 0.25)
     tween.tween_callback(roar.queue_free)
     var text_tween := create_tween()
