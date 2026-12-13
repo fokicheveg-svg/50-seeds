@@ -171,6 +171,18 @@ func _ready() -> void:
     _refresh_pet_visuals()
     _update_hud()
 
+func _pet_cooldown(base_seconds: float, pet_count: int) -> float:
+    var duplicate_count := maxi(pet_count - 1, 0)
+    var reduction := minf(float(duplicate_count) * 0.10, 0.50)
+    return base_seconds * (1.0 - reduction)
+
+
+func _pet_upgrade_text(pet_count: int) -> String:
+    var duplicate_count := maxi(pet_count - 1, 0)
+    var reduction_percent := mini(duplicate_count * 10, 50)
+    return "Перезарядка питомца улучшена: -%d%%!" % reduction_percent
+
+
 func _process(delta: float) -> void:
     if autosave_enabled:
         autosave_elapsed += delta
@@ -179,17 +191,17 @@ func _process(delta: float) -> void:
             _save_game(false)
     if dog_count > 0:
         dog_timer += delta
-        if dog_timer >= 20.0:
+        if dog_timer >= _pet_cooldown(20.0, dog_count):
             dog_timer = 0.0
             _dog_collect_random_fruit()
     if cat_count > 0:
         cat_timer += delta
-        if cat_timer >= 30.0:
+        if cat_timer >= _pet_cooldown(30.0, cat_count):
             cat_timer = 0.0
             _cat_apply_random_mutation()
     if dragon_count > 0:
         dragon_timer += delta
-        if dragon_timer >= 50.0:
+        if dragon_timer >= _pet_cooldown(50.0, dragon_count):
             dragon_timer = 0.0
             _dragon_roar_fire()
     _update_pet_wander(delta)
@@ -1134,14 +1146,26 @@ func _interact() -> void:
         if str(plot.get("kind", "")) == "egg":
             var pet_roll := crop_rng.randf()
             if pet_roll < 0.20:
+                var was_duplicate := dragon_count > 0
                 dragon_count += 1
-                _say("🥚 Яйцо вылупилось! Ты получил ДРАКОНА 🐉")
+                if was_duplicate:
+                    _say("🐉 Повторный дракон! " + _pet_upgrade_text(dragon_count))
+                else:
+                    _say("🥚 Яйцо вылупилось! Ты получил ДРАКОНА 🐉")
             elif pet_roll < 0.60:
+                var was_duplicate := cat_count > 0
                 cat_count += 1
-                _say("🥚 Яйцо вылупилось! Ты получил кошку 🐱")
+                if was_duplicate:
+                    _say("🐱 Повторная кошка! " + _pet_upgrade_text(cat_count))
+                else:
+                    _say("🥚 Яйцо вылупилось! Ты получил кошку 🐱")
             else:
+                var was_duplicate := dog_count > 0
                 dog_count += 1
-                _say("🥚 Яйцо вылупилось! Ты получил собаку 🐶")
+                if was_duplicate:
+                    _say("🐶 Повторная собака! " + _pet_upgrade_text(dog_count))
+                else:
+                    _say("🥚 Яйцо вылупилось! Ты получил собаку 🐶")
             _clear_plot_crop(plot)
             _refresh_pet_visuals()
             _update_hud()
