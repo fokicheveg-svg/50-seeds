@@ -104,6 +104,11 @@ var shop_upgrade_panel: VBoxContainer
 var shop_upgrade_label: Label
 var shop_cosmetic_panel: VBoxContainer
 var shop_cosmetic_balance_label: Label
+var shop_item_panel: VBoxContainer
+var lock_item_button: Button
+var lock_item_status: Label
+var lock_item_count := 0
+var lock_mode_active := false
 var wizard_hat_button: Button
 var palm_hoodie_button: Button
 var wizard_hat_purchased := false
@@ -415,7 +420,7 @@ func _make_plot(pos: Vector3, index: int) -> void:
     plots.append({
         "root": plot_root, "planted": false, "ripe": false,
         "growth": 0.0, "plant": null, "index": index,
-        "watered": false, "kind": "", "mutation": "", "water_outline": null
+        "watered": false, "kind": "", "mutation": "", "water_outline": null, "locked": false
     })
     # Blue glowing border appears after this bed is watered.
     var outline := Node3D.new()
@@ -535,10 +540,22 @@ func _make_ui() -> void:
     cosmetics_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     cosmetics_tab.pressed.connect(_show_cosmetics_tab)
     tabs.add_child(cosmetics_tab)
+    var items_tab := Button.new()
+    items_tab.text = "🔒 Предметы"
+    items_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    items_tab.pressed.connect(_show_items_tab)
+    tabs.add_child(items_tab)
+
+    var shop_scroll := ScrollContainer.new()
+    shop_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    shop_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    shop_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    shop_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+    shop_contents.add_child(shop_scroll)
 
     shop_seed_panel = VBoxContainer.new()
     shop_seed_panel.add_theme_constant_override("separation", 10)
-    shop_contents.add_child(shop_seed_panel)
+    shop_scroll.add_child(shop_seed_panel)
     var shop_description := Label.new()
     shop_description.text = "Универсальные семена — результат случайный!\nВсего 13 видов фруктов. Чем реже фрукт, тем дороже его продажа."
     shop_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -559,7 +576,7 @@ func _make_ui() -> void:
 
     shop_upgrade_panel = VBoxContainer.new()
     shop_upgrade_panel.add_theme_constant_override("separation", 10)
-    shop_contents.add_child(shop_upgrade_panel)
+    shop_scroll.add_child(shop_upgrade_panel)
     shop_upgrade_label = Label.new()
     shop_upgrade_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     shop_upgrade_panel.add_child(shop_upgrade_label)
@@ -577,7 +594,7 @@ func _make_ui() -> void:
 
     shop_cosmetic_panel = VBoxContainer.new()
     shop_cosmetic_panel.add_theme_constant_override("separation", 10)
-    shop_contents.add_child(shop_cosmetic_panel)
+    shop_scroll.add_child(shop_cosmetic_panel)
     var cosmetic_description := Label.new()
     cosmetic_description.text = "Украшай своего персонажа! Купленные предметы сразу надеваются."
     cosmetic_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -594,6 +611,22 @@ func _make_ui() -> void:
     palm_hoodie_button.pressed.connect(_toggle_palm_hoodie)
     shop_cosmetic_panel.add_child(palm_hoodie_button)
     shop_cosmetic_panel.hide()
+
+    shop_item_panel = VBoxContainer.new()
+    shop_item_panel.add_theme_constant_override("separation", 10)
+    shop_scroll.add_child(shop_item_panel)
+    var item_description := Label.new()
+    item_description.text = "Предметы для сада. Замок защищает выбранное растение от случайного сбора."
+    item_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    shop_item_panel.add_child(item_description)
+    lock_item_status = Label.new()
+    lock_item_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    shop_item_panel.add_child(lock_item_status)
+    lock_item_button = Button.new()
+    lock_item_button.custom_minimum_size = Vector2(0, 54)
+    lock_item_button.pressed.connect(_use_or_buy_lock)
+    shop_item_panel.add_child(lock_item_button)
+    shop_item_panel.hide()
 
     var shop_close_button := Button.new()
     shop_close_button.text = "Закрыть"
@@ -732,6 +765,18 @@ func _interact() -> void:
     if plot.is_empty():
         _say("Подойди поближе к грядке.")
         return
+    if lock_mode_active and bool(plot.get("planted", false)):
+        plot["locked"] = true
+        lock_item_count = maxi(lock_item_count - 1, 0)
+        lock_mode_active = false
+        _add_lock_label(plot)
+        _update_shop_labels()
+        _save_game(false)
+        _say("🔒 Растение заблокировано! Его нельзя собрать.")
+        return
+    if bool(plot.get("locked", false)):
+        _say("🔒 Это растение заблокировано и его нельзя собрать.")
+        return
     if not plot["planted"]:
         if seeds <= 0:
             _say("Семена закончились! Собери урожай и купи новые.")
@@ -844,6 +889,7 @@ func _show_shop_tab(show_seeds: bool) -> void:
     shop_seed_panel.visible = show_seeds
     shop_upgrade_panel.visible = not show_seeds
     shop_cosmetic_panel.hide()
+    shop_item_panel.hide()
     _update_shop_labels()
 
 
@@ -851,6 +897,15 @@ func _show_cosmetics_tab() -> void:
     shop_seed_panel.hide()
     shop_upgrade_panel.hide()
     shop_cosmetic_panel.show()
+    shop_item_panel.hide()
+    _update_shop_labels()
+
+
+func _show_items_tab() -> void:
+    shop_seed_panel.hide()
+    shop_upgrade_panel.hide()
+    shop_cosmetic_panel.hide()
+    shop_item_panel.show()
     _update_shop_labels()
 
 
@@ -934,6 +989,10 @@ func _toggle_palm_hoodie() -> void:
 
 func _update_shop_labels() -> void:
     shop_balance_label.text = "Твой баланс: %d монет    Семян: %d" % [coins, seeds]
+    if is_instance_valid(lock_item_status):
+        lock_item_status.text = "Замков в инвентаре: %d\nЦена: 1000 монет за 1 шт.\n%s" % [lock_item_count, ("Режим установки включён: подойди к растению и нажми «Посадить / собрать»." if lock_mode_active else "Замок можно поставить на любое растущее или созревшее растение.")]
+    if is_instance_valid(lock_item_button):
+        lock_item_button.text = ("Отменить установку" if lock_mode_active else "🔒 Использовать замок") if lock_item_count > 0 else "🔒 Купить замок — 1000 монет"
     _update_cosmetic_labels()
     var prices := [100, 200, 350, 550]
     var bed_status := ""
@@ -993,6 +1052,22 @@ func _buy_growth_upgrade() -> void:
     _update_shop_labels()
     _update_hud()
     _say("Рост ускорен! Теперь растения растут в %.2f раза быстрее." % growth_speed_multiplier)
+
+func _use_or_buy_lock() -> void:
+    if lock_item_count > 0:
+        lock_mode_active = not lock_mode_active
+        _update_shop_labels()
+        _say("Режим установки замка " + ("включён. Подойди к растению и нажми «Посадить / собрать»." if lock_mode_active else "отменён."))
+        return
+    if coins < 1000:
+        _say("Не хватает монет! Для замка нужно 1000.")
+        return
+    coins -= 1000
+    lock_item_count += 1
+    _update_shop_labels()
+    _update_hud()
+    _say("Куплен замок! Открой «Предметы» и нажми «Использовать замок».")
+
 
 func _buy_seed_pack(amount: int, price: int) -> void:
     if coins < price:
@@ -1113,6 +1188,24 @@ func _spawn_plant(plot: Dictionary) -> void:
 
     _apply_crop_mutation(plot, root)
     _add_booster_info_label(plot, root)
+    if bool(plot.get("locked", false)):
+        _add_lock_label(plot)
+
+
+func _add_lock_label(plot: Dictionary) -> void:
+    if not is_instance_valid(plot.get("plant")):
+        return
+    if plot["plant"].get_node_or_null("LockLabel") != null:
+        return
+    var label := Label3D.new()
+    label.name = "LockLabel"
+    label.text = "ЗАБЛОКИРОВАНО 🔒"
+    label.position = Vector3(0, 3.65, 0)
+    label.font_size = 34
+    label.modulate = Color(1.0, 0.82, 0.20)
+    label.outline_size = 9
+    label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    plot["plant"].add_child(label)
 
 
 func _add_booster_info_label(plot: Dictionary, plant_root: Node3D) -> void:
@@ -1616,11 +1709,11 @@ func _set_autosave_enabled(enabled: bool) -> void:
 func _save_game(show_message: bool = true) -> void:
     var saved_plots: Array[Dictionary] = []
     for plot in plots:
-        saved_plots.append({"planted": bool(plot["planted"]), "ripe": bool(plot["ripe"]), "growth": float(plot["growth"]), "watered": bool(plot["watered"]), "kind": str(plot["kind"]), "mutation": plot["mutation"] if plot["mutation"] is Array else []})
+        saved_plots.append({"planted": bool(plot["planted"]), "ripe": bool(plot["ripe"]), "growth": float(plot["growth"]), "watered": bool(plot["watered"]), "kind": str(plot["kind"]), "mutation": plot["mutation"] if plot["mutation"] is Array else [], "locked": bool(plot.get("locked", false))})
     var player_position := [0.0, 0.0, 0.0]
     if is_instance_valid(player):
         player_position = [player.global_position.x, player.global_position.y, player.global_position.z]
-    var data := {"version": 1, "coins": coins, "seeds": seeds, "extra_bed_tier": extra_bed_tier, "growth_speed_tier": growth_speed_tier, "wizard_hat_purchased": wizard_hat_purchased, "palm_hoodie_purchased": palm_hoodie_purchased, "wizard_hat_equipped": wizard_hat_equipped, "palm_hoodie_equipped": palm_hoodie_equipped, "plant_index": plant_index, "recent_rolls": recent_rolls, "player_position": player_position, "plots": saved_plots}
+    var data := {"version": 1, "coins": coins, "seeds": seeds, "lock_item_count": lock_item_count, "extra_bed_tier": extra_bed_tier, "growth_speed_tier": growth_speed_tier, "wizard_hat_purchased": wizard_hat_purchased, "palm_hoodie_purchased": palm_hoodie_purchased, "wizard_hat_equipped": wizard_hat_equipped, "palm_hoodie_equipped": palm_hoodie_equipped, "plant_index": plant_index, "recent_rolls": recent_rolls, "player_position": player_position, "plots": saved_plots}
     var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
     if file == null:
         if show_message:
@@ -1646,6 +1739,8 @@ func _load_game() -> void:
         return
     coins = int(parsed.get("coins", 0))
     seeds = int(parsed.get("seeds", STARTING_SEEDS))
+    lock_item_count = maxi(int(parsed.get("lock_item_count", 0)), 0)
+    lock_mode_active = false
     extra_bed_tier = clampi(int(parsed.get("extra_bed_tier", 0)), 0, 4)
     growth_speed_tier = clampi(int(parsed.get("growth_speed_tier", 0)), 0, 4)
     var multipliers := [1.25, 1.5, 1.75, 2.0]
@@ -1680,6 +1775,7 @@ func _load_game() -> void:
         plot["watered"] = bool(saved.get("watered", false))
         plot["kind"] = str(saved.get("kind", ""))
         plot["mutation"] = saved.get("mutation", []) if saved.get("mutation", []) is Array else []
+        plot["locked"] = bool(saved.get("locked", false))
         if is_instance_valid(plot.get("water_outline")):
             plot["water_outline"].visible = plot["watered"]
         if plot["planted"] and not plot["kind"].is_empty():
