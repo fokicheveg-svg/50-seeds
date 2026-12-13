@@ -137,6 +137,11 @@ var is_running := false
 var footstep_timer := 0.0
 var autosave_enabled := true
 var autosave_elapsed := 0.0
+var dog_count := 0
+var cat_count := 0
+var dog_timer := 0.0
+var cat_timer := 0.0
+var pet_visual_root: Node3D
 var save_dialog: Window
 var autosave_checkbox: CheckBox
 const SAVE_PATH := "user://save_slot_1.json"
@@ -147,6 +152,7 @@ func _ready() -> void:
     _make_world()
     _make_player()
     _make_ui()
+    _refresh_pet_visuals()
     _update_hud()
 
 func _process(delta: float) -> void:
@@ -155,6 +161,16 @@ func _process(delta: float) -> void:
         if autosave_elapsed >= AUTOSAVE_INTERVAL:
             autosave_elapsed = 0.0
             _save_game(false)
+    if dog_count > 0:
+        dog_timer += delta
+        if dog_timer >= 20.0:
+            dog_timer = 0.0
+            _dog_collect_random_fruit()
+    if cat_count > 0:
+        cat_timer += delta
+        if cat_timer >= 30.0:
+            cat_timer = 0.0
+            _cat_apply_random_mutation()
     var garden_growth_bonus := 1.0
     if _has_booster("crystalbush"):
         garden_growth_bonus = 1.0 + 0.20 * _get_booster_mutation_multiplier("crystalbush")
@@ -810,9 +826,12 @@ func _interact() -> void:
         plot["growth"] = 0.0
         plot["watered"] = false
         var roll := crop_rng.randf_range(0.0, 100.0)
-        # Бустеры занимают 5% выпадений; обычные растения сохраняют прежние пропорции.
-        if roll >= 95.0:
-            var booster_roll := roll - 95.0
+        # Яйцо занимает 5% выпадений; бустеры сохраняют свои 5%.
+        var adjusted_roll := (roll - 5.0) / 95.0 * 100.0
+        if roll < 5.0:
+            plot["kind"] = "egg"
+        elif adjusted_roll >= 95.0:
+            var booster_roll := adjusted_roll - 95.0
             if booster_roll < 1.5 and not _has_booster("goldflower"):
                 plot["kind"] = "goldflower"
             elif booster_roll < 3.0 and not _has_booster("crystalbush"):
@@ -824,7 +843,7 @@ func _interact() -> void:
             else:
                 plot["kind"] = "regular"
         else:
-            var normal_roll := roll / 95.0 * 100.0
+            var normal_roll := adjusted_roll / 95.0 * 100.0
             if normal_roll < 27.9:
                 plot["kind"] = "regular"
             elif normal_roll < 46.5:
@@ -889,6 +908,8 @@ func _interact() -> void:
             mutations.append("huge")
         if _roll_mutation(30.0, mutation_bonus):
             mutations.append("frozen")
+        if plot["kind"] == "egg":
+            mutations.clear()
         plot["mutation"] = mutations
         var rolled_crop := _crop_info(str(plot["kind"]), mutations)
         recent_rolls.append("%s — %s (мутации: %s, число: %.2f)" % [str(rolled_crop["name"]), str(rolled_crop.get("rarity", "Обычное")), str(rolled_crop["mutation_name"]), roll])
@@ -1299,6 +1320,7 @@ func _add_booster_info_label(plot: Dictionary, plant_root: Node3D) -> void:
 
 func _crop_info(kind: String, mutation: Variant = []) -> Dictionary:
     var crops := {
+        "egg": {"name": "Яйцо питомца", "price": 0, "rarity": "Особое · 5% выпадений"},
         "regular": {"name": "Клубника", "price": 5},
         "banana": {"name": "Банан", "price": 10},
         "dragon": {"name": "Драконий фрукт", "price": 25},
@@ -1952,7 +1974,7 @@ func _save_game(show_message: bool = true) -> void:
     var player_position := [0.0, 0.0, 0.0]
     if is_instance_valid(player):
         player_position = [player.global_position.x, player.global_position.y, player.global_position.z]
-    var data := {"version": 1, "coins": coins, "seeds": seeds, "lock_item_count": lock_item_count, "extra_bed_tier": extra_bed_tier, "growth_speed_tier": growth_speed_tier, "wizard_hat_purchased": wizard_hat_purchased, "palm_hoodie_purchased": palm_hoodie_purchased, "wizard_hat_equipped": wizard_hat_equipped, "palm_hoodie_equipped": palm_hoodie_equipped, "plant_index": plant_index, "recent_rolls": recent_rolls, "player_position": player_position, "plots": saved_plots}
+    var data := {"version": 1, "coins": coins, "seeds": seeds, "dog_count": dog_count, "cat_count": cat_count, "lock_item_count": lock_item_count, "extra_bed_tier": extra_bed_tier, "growth_speed_tier": growth_speed_tier, "wizard_hat_purchased": wizard_hat_purchased, "palm_hoodie_purchased": palm_hoodie_purchased, "wizard_hat_equipped": wizard_hat_equipped, "palm_hoodie_equipped": palm_hoodie_equipped, "plant_index": plant_index, "recent_rolls": recent_rolls, "player_position": player_position, "plots": saved_plots}
     var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
     if file == null:
         if show_message:
@@ -1979,6 +2001,10 @@ func _load_game() -> void:
     coins = int(parsed.get("coins", 0))
     seeds = int(parsed.get("seeds", STARTING_SEEDS))
     lock_item_count = maxi(int(parsed.get("lock_item_count", 0)), 0)
+    dog_count = maxi(int(parsed.get("dog_count", 0)), 0)
+    cat_count = maxi(int(parsed.get("cat_count", 0)), 0)
+    dog_timer = 0.0
+    cat_timer = 0.0
     lock_mode_active = false
     unlock_mode_active = false
     extra_bed_tier = clampi(int(parsed.get("extra_bed_tier", 0)), 0, 4)
@@ -2029,6 +2055,7 @@ func _load_game() -> void:
         player.velocity = Vector3.ZERO
     _apply_hat_equipment()
     _apply_hoodie_equipment()
+    _refresh_pet_visuals()
     _update_hud()
     _update_shop_labels()
     _say("Слот 1 загружен вручную!")
