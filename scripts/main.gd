@@ -1039,16 +1039,16 @@ func _interact() -> void:
                 normal_roll = normal_roll / 99.783 * 100.0
                 if normal_roll < 12.9:
                     plot["kind"] = "regular"
-                elif normal_roll < 15.9:
-                    plot["kind"] = "lemon"
                 elif normal_roll < 18.9:
-                    plot["kind"] = "blueberry"
-                elif normal_roll < 21.9:
-                    plot["kind"] = "coconut"
-                elif normal_roll < 24.9:
-                    plot["kind"] = "avocado"
-                elif normal_roll < 27.9:
+                    plot["kind"] = "lemon"
+                elif normal_roll < 22.9:
                     plot["kind"] = "raspberry"
+                elif normal_roll < 25.4:
+                    plot["kind"] = "blueberry"
+                elif normal_roll < 26.9:
+                    plot["kind"] = "coconut"
+                elif normal_roll < 27.9:
+                    plot["kind"] = "avocado"
                 elif normal_roll < 46.5:
                     plot["kind"] = "banana"
                 elif normal_roll < 55.8:
