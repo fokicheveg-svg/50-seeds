@@ -148,6 +148,9 @@ var playground_purchased := false
 var playground_root: Node3D
 var playground_wheel: Node3D
 var playground_carousel: Node3D
+var rainbow_car: Node3D
+var driving_rainbow_car := false
+var rainbow_car_speed := 0.0
 var sitting_seat: Node3D
 var save_dialog: Window
 var autosave_checkbox: CheckBox
@@ -201,6 +204,26 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
     if player == null:
+        return
+    if driving_rainbow_car and is_instance_valid(rainbow_car):
+        var drive_input := move_input.y
+        var steer_input := move_input.x
+        if Input.is_action_pressed("move_forward"): drive_input += 1.0
+        if Input.is_action_pressed("move_back"): drive_input -= 1.0
+        if Input.is_action_pressed("move_left"): steer_input -= 1.0
+        if Input.is_action_pressed("move_right"): steer_input += 1.0
+        drive_input = clampf(drive_input, -1.0, 1.0)
+        steer_input = clampf(steer_input, -1.0, 1.0)
+        rainbow_car_speed = move_toward(rainbow_car_speed, drive_input * 10.0, delta * (7.0 if absf(drive_input) > 0.05 else 4.0))
+        if absf(rainbow_car_speed) > 0.15:
+            rainbow_car.rotate_y(-steer_input * delta * 1.8 * signf(rainbow_car_speed))
+        var car_forward := -rainbow_car.global_transform.basis.z
+        var car_next := rainbow_car.global_position + car_forward * rainbow_car_speed * delta
+        car_next.y = 0.62
+        rainbow_car.global_position = car_next
+        player.global_position = car_next + Vector3(0, 0.72, 0)
+        player.rotation.y = rainbow_car.rotation.y
+        player.velocity = Vector3.ZERO
         return
     if is_instance_valid(sitting_seat):
         var wants_move := move_input.length() > 0.15 or Input.is_action_pressed("move_forward") or Input.is_action_pressed("move_back") or Input.is_action_pressed("move_left") or Input.is_action_pressed("move_right")
@@ -860,6 +883,12 @@ func _make_ui() -> void:
 func _update_playground_interact_button() -> void:
     if not is_instance_valid(interact_button):
         return
+    if driving_rainbow_car:
+        interact_button.text = "Выйти из машины"
+        return
+    if is_instance_valid(rainbow_car) and is_instance_valid(player) and player.global_position.distance_to(rainbow_car.global_position) < 3.5:
+        interact_button.text = "Сесть за руль"
+        return
     if is_instance_valid(sitting_seat):
         interact_button.text = "Встать"
         return
@@ -882,6 +911,21 @@ func _get_nearest_playground_seat(max_distance: float = 2.6) -> Node3D:
     return nearest
 
 func _interact() -> void:
+    if driving_rainbow_car:
+        driving_rainbow_car = false
+        rainbow_car_speed = 0.0
+        player.visible = true
+        player.global_position = rainbow_car.global_position + Vector3(1.8, 0.5, 0.0)
+        _say("Ты вышел из радужной машины.")
+        return
+    if is_instance_valid(rainbow_car) and player.global_position.distance_to(rainbow_car.global_position) < 3.5:
+        driving_rainbow_car = true
+        sitting_seat = null
+        rainbow_car_speed = 0.0
+        player.visible = false
+        player.global_position = rainbow_car.global_position + Vector3(0, 0.72, 0)
+        _say("Ты за рулём! Стик вверх — газ, вниз — назад, влево и вправо — поворот.")
+        return
     if is_instance_valid(sitting_seat):
         sitting_seat = null
         _say("Ты встал с аттракциона.")
@@ -1489,6 +1533,57 @@ func _build_playground() -> void:
         _box(cabin, Vector3(0, 0.18, 0.28), Vector3(1.35, 0.22, 0.72), Color(0.22, 0.16, 0.12), true, "FerrisSeat")
     for side in [-1.0, 1.0]:
         _box(playground_root, Vector3(-7.0 + side * 0.65, 4.2, -3.0), Vector3(0.22, 5.8, 0.22), Color(0.42, 0.42, 0.48), false, "WheelSupport")
+    # Гоночная трасса проходит по периметру острова.
+    var track_color := Color(0.16, 0.17, 0.20)
+    _box(playground_root, Vector3(0, 0.58, -10.0), Vector3(22.0, 0.16, 3.0), track_color, true, "RaceTrackBack")
+    _box(playground_root, Vector3(0, 0.58, 10.0), Vector3(22.0, 0.16, 3.0), track_color, true, "RaceTrackFront")
+    _box(playground_root, Vector3(-12.0, 0.58, 0.0), Vector3(3.0, 0.16, 17.0), track_color, true, "RaceTrackLeft")
+    _box(playground_root, Vector3(12.0, 0.58, 0.0), Vector3(3.0, 0.16, 17.0), track_color, true, "RaceTrackRight")
+    # Полосы-разметка на прямых участках.
+    for x in range(-9, 10, 3):
+        _box(playground_root, Vector3(float(x), 0.675, -10.0), Vector3(1.0, 0.025, 0.12), Color(0.95, 0.95, 0.88), false, "TrackMark")
+        _box(playground_root, Vector3(float(x), 0.675, 10.0), Vector3(1.0, 0.025, 0.12), Color(0.95, 0.95, 0.88), false, "TrackMark")
+    # Небольшой трамплин на дальней прямой.
+    var ramp := _box(playground_root, Vector3(0.0, 1.0, 10.0), Vector3(4.0, 0.28, 3.2), Color(0.95, 0.42, 0.12), true, "RaceRamp")
+    ramp.rotation.x = -0.22
+    # Радужная машинка с простым 3D-кузовом и четырьмя колёсами.
+    rainbow_car = Node3D.new()
+    rainbow_car.name = "RainbowRaceCar"
+    rainbow_car.position = Vector3(-8.0, 0.62, 10.0)
+    playground_root.add_child(rainbow_car)
+    _box(rainbow_car, Vector3(0, 0.48, 0), Vector3(2.0, 0.55, 3.0), Color(0.95, 0.18, 0.28), false, "CarBody")
+    _box(rainbow_car, Vector3(0, 0.91, -0.12), Vector3(1.35, 0.62, 1.45), Color(0.18, 0.72, 0.98), false, "CarCabin")
+    var stripe_colors := [Color(1.0,0.12,0.12), Color(1.0,0.55,0.08), Color(1.0,0.9,0.12), Color(0.18,0.85,0.28), Color(0.12,0.5,1.0), Color(0.62,0.2,0.95)]
+    for i in range(stripe_colors.size()):
+        _box(rainbow_car, Vector3(-0.82 + float(i) * 0.328, 0.79, 0.08), Vector3(0.28, 0.045, 2.45), stripe_colors[i], false, "RainbowStripe")
+    for side in [-1.0, 1.0]:
+        for z in [-0.95, 0.95]:
+            var wheel := MeshInstance3D.new()
+            var wheel_mesh := CylinderMesh.new()
+            wheel_mesh.top_radius = 0.34
+            wheel_mesh.bottom_radius = 0.34
+            wheel_mesh.height = 0.22
+            wheel.mesh = wheel_mesh
+            wheel.position = Vector3(side * 1.02, 0.32, z)
+            wheel.rotation_degrees.z = 90
+            wheel.material_override = _mat(Color(0.06, 0.06, 0.07))
+            wheel.name = "CarWheel"
+            rainbow_car.add_child(wheel)
+    var car_seat := MeshInstance3D.new()
+    var car_seat_mesh := BoxMesh.new()
+    car_seat_mesh.size = Vector3(0.8, 0.18, 0.8)
+    car_seat.mesh = car_seat_mesh
+    car_seat.position = Vector3(0, 0.84, 0.25)
+    car_seat.material_override = _mat(Color(0.12, 0.12, 0.16))
+    car_seat.name = "CarSeat"
+    rainbow_car.add_child(car_seat)
+    var car_label := Label3D.new()
+    car_label.text = "🌈 РАДУЖНАЯ ГОНКА"
+    car_label.position = Vector3(0, 1.7, 0)
+    car_label.font_size = 30
+    car_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    rainbow_car.add_child(car_label)
+
     playground_carousel = Node3D.new()
     playground_carousel.name = "CarouselRotating"
     playground_carousel.position = Vector3(5.0, 1.0, -3.0)
