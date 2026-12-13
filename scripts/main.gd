@@ -921,6 +921,19 @@ func _interact() -> void:
         _play_sfx("plant")
         _say("Семя посажено! Поливай его и подожди немного.")
     elif plot["ripe"]:
+        if str(plot.get("kind", "")) == "egg":
+            if crop_rng.randf() < 0.5:
+                cat_count += 1
+                _say("🥚 Яйцо вылупилось! Ты получил кошку 🐱")
+            else:
+                dog_count += 1
+                _say("🥚 Яйцо вылупилось! Ты получил собаку 🐶")
+            _clear_plot_crop(plot)
+            _refresh_pet_visuals()
+            _update_hud()
+            _save_game(false)
+            _play_sfx("harvest")
+            return
         var crop_data := _crop_info(str(plot["kind"]), plot.get("mutation", []))
         var reward: int = int(crop_data["price"])
         if _has_booster("goldflower"):
@@ -936,7 +949,7 @@ func _interact() -> void:
         plot["growth"] = 0.0
         plot["watered"] = false
         plot["kind"] = ""
-        plot["mutation"] = ""
+        plot["mutation"] = []
         if is_instance_valid(plot["water_outline"]):
             plot["water_outline"].visible = false
         if is_instance_valid(plot["plant"]):
@@ -1208,7 +1221,29 @@ func _spawn_plant(plot: Dictionary) -> void:
     plot["root"].add_child(root)
     plot["plant"] = root
 
-    if plot["kind"] == "banana":
+    if plot["kind"] == "egg":
+        var egg := MeshInstance3D.new()
+        var egg_mesh := SphereMesh.new()
+        egg_mesh.radius = 0.58
+        egg_mesh.height = 1.45
+        egg.mesh = egg_mesh
+        egg.position = Vector3(0, 0.95, 0)
+        egg.scale = Vector3(0.82, 1.0, 0.82)
+        egg.material_override = _mat(Color(1.0, 0.91, 0.68))
+        egg.name = "PetEgg"
+        root.add_child(egg)
+        for stripe_index in range(3):
+            var stripe := MeshInstance3D.new()
+            var stripe_mesh := SphereMesh.new()
+            stripe_mesh.radius = 0.59
+            stripe_mesh.height = 1.46
+            stripe.mesh = stripe_mesh
+            stripe.position = Vector3(0, 0.95, 0)
+            stripe.scale = Vector3(0.83, 1.0, 0.83)
+            stripe.material_override = _mat(Color(0.95, 0.60 + float(stripe_index) * 0.12, 0.24))
+            stripe.name = "EggStripe%d" % stripe_index
+            root.add_child(stripe)
+    elif plot["kind"] == "banana":
         # Banana tree: sturdy trunk, broad tropical leaves and a yellow bunch.
         var trunk := _box(root, Vector3(0, 0.95, 0), Vector3(0.32, 1.9, 0.32), Color(0.48, 0.34, 0.18), false, "BananaTrunk")
         for i in range(7):
@@ -1320,6 +1355,7 @@ func _add_booster_info_label(plot: Dictionary, plant_root: Node3D) -> void:
 
 func _crop_info(kind: String, mutation: Variant = []) -> Dictionary:
     var crops := {
+        "egg": {"name": "Яйцо питомца", "price": 0, "rarity": "Особое · 5% выпадений"},
         "egg": {"name": "Яйцо питомца", "price": 0, "rarity": "Особое · 5% выпадений"},
         "regular": {"name": "Клубника", "price": 5},
         "banana": {"name": "Банан", "price": 10},
@@ -2067,7 +2103,7 @@ func _update_hud() -> void:
         for p in plots:
             if p["planted"]: planted += 1
             if p["ripe"]: ready += 1
-        hud_label.text = "🌱 Семена: %d\n🪙 Монеты: %d\n🌳 Растёт: %d   🍎 Готово: %d" % [seeds, coins, planted - ready, ready]
+        hud_label.text = "🌱 Семена: %d\n🪙 Монеты: %d\n🌳 Растёт: %d   🍎 Готово: %d\n🐶 Собак: %d   🐱 Кошек: %d" % [seeds, coins, planted - ready, ready, dog_count, cat_count]
 
 func _play_sfx(kind: String) -> void:
     # Procedural effects: no external audio files or downloads required.
