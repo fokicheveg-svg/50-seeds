@@ -248,6 +248,9 @@ func _process(delta: float) -> void:
             dragon_timer = 0.0
             _dragon_roar_fire()
     _update_pet_wander(delta)
+    if is_instance_valid(roblox_helper) and is_instance_valid(player):
+        var helper_target := player.global_position + Vector3(1.0, 0.0, 0.0)
+        roblox_helper.global_position = roblox_helper.global_position.move_toward(helper_target, delta * 4.0)
     _update_potion_aura()
     if is_instance_valid(playground_wheel):
         playground_wheel.rotate_z(delta * 0.32)
@@ -885,7 +888,7 @@ func _make_ui() -> void:
     potion_bar.anchor_right = 0.5
     potion_bar.anchor_top = 1.0
     potion_bar.anchor_bottom = 1.0
-    potion_bar.position = Vector2(-250, -145)
+    potion_bar.position = Vector2(-250, -292)
     potion_bar.custom_minimum_size = Vector2(500, 62)
     potion_bar.mouse_filter = Control.MOUSE_FILTER_STOP
     layer.add_child(potion_bar)
@@ -1792,12 +1795,14 @@ func _update_potion_aura() -> void:
         potion_aura.rotation.x = PI * 0.5
         potion_aura.position.y = 0.12
         player.add_child(potion_aura)
-    var aura_material := StandardMaterial3D.new()
+    var aura_material := potion_aura.material_override as StandardMaterial3D
+    if aura_material == null:
+        aura_material = StandardMaterial3D.new()
+        aura_material.emission_enabled = true
+        aura_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+        potion_aura.material_override = aura_material
     aura_material.albedo_color = aura_color
-    aura_material.emission_enabled = true
     aura_material.emission = aura_color
-    aura_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    potion_aura.material_override = aura_material
     potion_aura.rotation.y += 0.04
 
 
@@ -1930,6 +1935,7 @@ func _use_potion_slot(slot_index: int) -> void:
             player.global_position = Vector3(randf_range(-18.0, 18.0), 0.8, randf_range(-17.0, 17.0))
         "electric_chair":
             if randf() < 0.5:
+                potion_effect_timers["electricity"] = float(potion_effect_timers.get("electricity", 0.0)) + 2.0
                 _say("⚡ Комичный электрический эффект! Вокруг персонажа вспыхнули искры.")
             else:
                 _trigger_potion_thunder()
@@ -1999,6 +2005,19 @@ func _trigger_potion_thunder() -> void:
     _spawn_plant(target)
     if bool(target.get("locked", false)):
         _add_lock_label(target)
+    var lightning := MeshInstance3D.new()
+    var lightning_mesh := CylinderMesh.new()
+    lightning_mesh.top_radius = 0.08
+    lightning_mesh.bottom_radius = 0.32
+    lightning_mesh.height = 7.0
+    lightning.mesh = lightning_mesh
+    lightning.position = Vector3(0, 4.0, 0)
+    lightning.material_override = _mat(Color(1.0, 0.92, 0.18))
+    target["root"].add_child(lightning)
+    get_tree().create_timer(0.7).timeout.connect(func():
+        if is_instance_valid(lightning):
+            lightning.queue_free()
+    )
     _say("🌩️ МОЛНИЯ! Растение получило мутацию «Шокированный» ×20! Даже замок не защитил его от грозы.")
     _save_game(false)
 
