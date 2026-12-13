@@ -685,7 +685,7 @@ func _make_ui() -> void:
     shop_seed_panel.add_theme_constant_override("separation", 10)
     shop_scroll.add_child(shop_seed_panel)
     var shop_description := Label.new()
-    shop_description.text = "Универсальные семена — результат случайный!\nТеперь в саду 33 вида растений. Чем реже фрукт, тем дороже его продажа."
+    shop_description.text = "Универсальные семена — результат случайный!\nТеперь в саду 38 видов растений. Чем реже фрукт, тем дороже его продажа."
     shop_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     shop_seed_panel.add_child(shop_description)
     shop_balance_label = Label.new()
