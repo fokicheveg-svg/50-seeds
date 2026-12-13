@@ -1566,7 +1566,6 @@ func _add_booster_info_label(plot: Dictionary, plant_root: Node3D) -> void:
 func _crop_info(kind: String, mutation: Variant = []) -> Dictionary:
     var crops := {
         "egg": {"name": "Яйцо питомца", "price": 0, "rarity": "Особое · 5% выпадений"},
-        "egg": {"name": "Яйцо питомца", "price": 0, "rarity": "Особое · 5% выпадений"},
         "regular": {"name": "Клубника", "price": 5},
         "banana": {"name": "Банан", "price": 10},
         "dragon": {"name": "Драконий фрукт", "price": 25},
