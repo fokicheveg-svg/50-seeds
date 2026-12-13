@@ -1433,11 +1433,13 @@ func _dragon_roar_fire() -> void:
     roar.mesh = roar_mesh
     roar.position = dragon.position + Vector3(0, 0.8, -1.0)
     roar.scale = Vector3(1.6, 0.7, 2.5)
-    roar.material_override = _mat(Color(1.0, 0.28, 0.025, 0.72))
+    var roar_material := _mat(Color(1.0, 0.28, 0.025, 0.72))
+    roar_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    roar.material_override = roar_material
     pet_visual_root.add_child(roar)
     var tween := create_tween()
     tween.tween_property(roar, "scale", Vector3(2.2, 0.9, 3.2), 0.45)
-    tween.tween_property(roar, "transparency", 1.0, 0.25)
+    tween.tween_property(roar_material, "albedo_color:a", 0.0, 0.25)
     tween.tween_callback(roar.queue_free)
     _say("🐉 Дракон зарычал огнём! Огненная мутация: %d растений." % affected)
     if affected > 0:
