@@ -1450,7 +1450,7 @@ func _dragon_roar_fire() -> void:
     pet_visual_root.add_child(roar)
     var roar_text := Label3D.new()
     roar_text.text = "РРРР-РАААР! 🔥"
-    roar_text.font_size =  forty
+    roar_text.font_size = 40
     roar_text.position = dragon.position + Vector3(0, 1.8, -1.0)
     roar_text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
     roar_text.modulate = Color(1.0, 0.38, 0.08)
