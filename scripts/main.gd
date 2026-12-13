@@ -701,7 +701,7 @@ func _make_ui() -> void:
     jump.anchor_right = 1
     jump.anchor_bottom = 1
     jump.custom_minimum_size = Vector2(110, 58)
-    jump.pressed.connect(func(): player.velocity.y = 6.5)
+    jump.pressed.connect(func(): player.velocity.y = 6.5; _play_sfx("jump"))
     layer.add_child(jump)
 
     var run := Button.new()
