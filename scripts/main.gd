@@ -891,7 +891,7 @@ func _interact() -> void:
             mutations.append("frozen")
         plot["mutation"] = mutations
         var rolled_crop := _crop_info(str(plot["kind"]), mutations)
-        recent_rolls.append("%s (мутации: %s, число: %.2f)" % [str(rolled_crop["name"]), str(rolled_crop["mutation_name"]), roll])
+        recent_rolls.append("%s — %s (мутации: %s, число: %.2f)" % [str(rolled_crop["name"]), str(rolled_crop.get("rarity", "Обычное")), str(rolled_crop["mutation_name"]), roll])
         if recent_rolls.size() > 20:
             recent_rolls.pop_front()
         if is_instance_valid(plot["water_outline"]):
@@ -1313,16 +1313,16 @@ func _crop_info(kind: String, mutation: Variant = []) -> Dictionary:
         "cherry": {"name": "Вишня", "price": 60},
         "starfruit": {"name": "Карамбола", "price": 80},
         "peas": {"name": "Горох", "price": 19},
-        "moonberry": {"name": "Лунная ягода", "price": 120},
-        "emberpepper": {"name": "Угольный перец", "price": 220},
-        "crystalpear": {"name": "Кристальная груша", "price": 400},
-        "cloudberry": {"name": "Облачная ягода", "price": 650},
-        "sunlotus": {"name": "Солнечный лотос", "price": 1000},
-        "ghostberry": {"name": "Призрачная ягода", "price": 1600},
-        "meteorfruit": {"name": "Метеорный плод", "price": 2600},
-        "voidorchid": {"name": "Орхидея пустоты", "price": 4200},
-        "ancientseed": {"name": "Древнее семя", "price": 7000},
-        "aurorafruit": {"name": "Плод авроры", "price": 12000},
+        "moonberry": {"name": "Лунная ягода", "price": 120, "rarity": "Редкое · 0,35%"},
+        "emberpepper": {"name": "Угольный перец", "price": 220, "rarity": "Очень редкое · 0,20%"},
+        "crystalpear": {"name": "Кристальная груша", "price": 400, "rarity": "Очень редкое · 0,15%"},
+        "cloudberry": {"name": "Облачная ягода", "price": 650, "rarity": "Эпическое · 0,10%"},
+        "sunlotus": {"name": "Солнечный лотос", "price": 1000, "rarity": "Эпическое · 0,07%"},
+        "ghostberry": {"name": "Призрачная ягода", "price": 1600, "rarity": "Легендарное · 0,05%"},
+        "meteorfruit": {"name": "Метеорный плод", "price": 2600, "rarity": "Легендарное · 0,03%"},
+        "voidorchid": {"name": "Орхидея пустоты", "price": 4200, "rarity": "Мифическое · 0,02%"},
+        "ancientseed": {"name": "Древнее семя", "price": 7000, "rarity": "Мифическое · 0,015%"},
+        "aurorafruit": {"name": "Плод авроры", "price": 12000, "rarity": "Божественное · 0,015%"},
         "goldflower": {"name": "Золотой цветок", "price": 20},
         "crystalbush": {"name": "Кристаллический куст", "price": 30},
         "rainbowtree": {"name": "Радужное дерево", "price": 65},
