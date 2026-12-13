@@ -1381,12 +1381,12 @@ func _spawn_plant(plot: Dictionary) -> void:
         root.add_child(egg)
         for stripe_index in range(3):
             var stripe := MeshInstance3D.new()
-            var stripe_mesh := SphereMesh.new()
-            stripe_mesh.radius = 0.59
-            stripe_mesh.height = 1.46
+            var stripe_mesh := TorusMesh.new()
+            stripe_mesh.inner_radius = 0.48
+            stripe_mesh.outer_radius = 0.53
             stripe.mesh = stripe_mesh
-            stripe.position = Vector3(0, 0.95, 0)
-            stripe.scale = Vector3(0.83, 1.0, 0.83)
+            stripe.position = Vector3(0, 0.58 + float(stripe_index) * 0.37, 0)
+            stripe.scale = Vector3(0.86, 0.86, 0.86)
             stripe.material_override = _mat(Color(0.95, 0.60 + float(stripe_index) * 0.12, 0.24))
             stripe.name = "EggStripe%d" % stripe_index
             root.add_child(stripe)
