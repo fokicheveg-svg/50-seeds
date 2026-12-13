@@ -149,7 +149,7 @@ func _process(delta: float) -> void:
             _save_game(false)
     var garden_growth_bonus := 1.0
     if _has_booster("crystalbush"):
-        garden_growth_bonus = 1.2
+        garden_growth_bonus = 1.0 + 0.20 * _get_booster_mutation_multiplier("crystalbush")
     for plot in plots:
         if plot["planted"] and not plot["ripe"]:
             plot["growth"] = minf(plot["growth"] + delta * growth_speed_multiplier * garden_growth_bonus, GROW_SECONDS)
@@ -773,7 +773,7 @@ func _interact() -> void:
             else:
                 plot["kind"] = "peas"
         var mutations: Array[String] = []
-        var mutation_bonus := 5.0 if _has_booster("rainbowtree") else 0.0
+        var mutation_bonus := 5.0 * _get_booster_mutation_multiplier("rainbowtree") if _has_booster("rainbowtree") else 0.0
         if _roll_mutation(35.0, mutation_bonus):
             mutations.append("gold")
         if _roll_mutation(10.0, mutation_bonus):
@@ -801,9 +801,11 @@ func _interact() -> void:
         var crop_data := _crop_info(str(plot["kind"]), plot.get("mutation", []))
         var reward: int = int(crop_data["price"])
         if _has_booster("goldflower"):
-            reward = int(round(float(reward) * 1.15))
+            var gold_bonus := 0.15 * _get_booster_mutation_multiplier("goldflower")
+            reward = int(round(float(reward) * (1.0 + gold_bonus)))
         if _has_booster("shadowmushroom"):
-            reward = int(round(float(reward) * 1.10))
+            var shadow_bonus := 0.10 * _get_booster_mutation_multiplier("shadowmushroom")
+            reward = int(round(float(reward) * (1.0 + shadow_bonus)))
         var crop_name: String = str(crop_data["name"])
         plant_index[crop_name] = int(plant_index.get(crop_name, 0)) + 1
         plot["planted"] = false
@@ -1099,18 +1101,23 @@ func _spawn_plant(plot: Dictionary) -> void:
 
 
 func _add_booster_info_label(plot: Dictionary, plant_root: Node3D) -> void:
-    var info := {
-        "goldflower": "БУСТЕР\n+15% к цене плодов",
-        "crystalbush": "БУСТЕР\n+20% к скорости роста",
-        "rainbowtree": "БУСТЕР\n+5 п.п. к шансу мутаций",
-        "shadowmushroom": "БУСТЕР\n+10% к доходу"
-    }
     var kind := str(plot.get("kind", ""))
-    if not info.has(kind):
+    if not ["goldflower", "crystalbush", "rainbowtree", "shadowmushroom"].has(kind):
         return
+    var mutation_multiplier := _mutation_multiplier_for_list(plot.get("mutation", []))
+    var label_text := "БУСТЕР"
+    match kind:
+        "goldflower":
+            label_text += "\\n+%d%% к цене плодов" % int(round(15.0 * mutation_multiplier))
+        "crystalbush":
+            label_text += "\\n+%d%% к скорости роста" % int(round(20.0 * mutation_multiplier))
+        "rainbowtree":
+            label_text += "\\n+%d п.п. к шансу мутаций" % int(round(5.0 * mutation_multiplier))
+        "shadowmushroom":
+            label_text += "\\n+%d%% к доходу" % int(round(10.0 * mutation_multiplier))
     var label := Label3D.new()
     label.name = "BoosterInfoLabel"
-    label.text = str(info[kind])
+    label.text = label_text
     label.position = Vector3(0, 3.35, 0)
     label.font_size = 30
     label.modulate = Color(0.45, 1.0, 0.62)
@@ -1491,6 +1498,30 @@ func _make_booster_plant(root: Node3D, kind: String) -> void:
             petal.name = "BoosterPetal"
             root.add_child(petal)
         _make_round_fruit(root, "BoosterFlowerCenter", Vector3(0, 1.27, 0), Color(0.95, 0.32, 0.08), 0.15, Vector3.ONE)
+
+
+func _mutation_multiplier_for_list(mutation_value: Variant) -> float:
+    var mutation_data := {
+        "gold": 1.25,
+        "diamond": 2.0,
+        "big": 1.5,
+        "rainbow": 5.0,
+        "colossal": 10.0,
+        "huge": 4.0,
+        "frozen": 1.30
+    }
+    var mutation_list: Array = mutation_value if mutation_value is Array else ([str(mutation_value)] if str(mutation_value) != "" else [])
+    var total_multiplier := 1.0
+    for mutation_id in mutation_list:
+        total_multiplier *= float(mutation_data.get(str(mutation_id), 1.0))
+    return total_multiplier
+
+
+func _get_booster_mutation_multiplier(kind: String) -> float:
+    for plot in plots:
+        if bool(plot.get("planted", false)) and str(plot.get("kind", "")) == kind:
+            return _mutation_multiplier_for_list(plot.get("mutation", []))
+    return 1.0
 
 
 func _has_booster(kind: String) -> bool:
