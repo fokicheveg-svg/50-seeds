@@ -1322,11 +1322,21 @@ func _update_pet_wander(delta: float) -> void:
         else:
             pet_idle_timers[key] = idle
         var pet_node: Node3D = pet as Node3D
+        if key == "DragonPet":
+            target.y = 5.2
+            pet_wander_targets[key] = target
+            pet_node.position.y = 5.2 + sin(Time.get_ticks_msec() * 0.0025) * 0.28
+            var dragon_wings := [pet_node.get_node_or_null("DragonWingL"), pet_node.get_node_or_null("DragonWingR")]
+            for wing_index in range(dragon_wings.size()):
+                var dragon_wing = dragon_wings[wing_index]
+                if is_instance_valid(dragon_wing):
+                    dragon_wing.rotation.z = sin(Time.get_ticks_msec() * 0.012) * 0.55 * (-1.0 if wing_index == 0 else 1.0)
         var delta_pos: Vector3 = Vector3.ZERO
         delta_pos.x = target.x - pet_node.global_position.x
         delta_pos.z = target.z - pet_node.global_position.z
         if delta_pos.length() > 0.22:
-            pet_node.global_position += delta_pos.normalized() * minf(delta * 1.25, delta_pos.length())
+            var pet_speed := 2.0 if key == "DragonPet" else 1.25
+            pet_node.global_position += delta_pos.normalized() * minf(delta * pet_speed, delta_pos.length())
             pet_node.rotation.y = atan2(-delta_pos.x, -delta_pos.z)
         else:
             pet_node.scale.y = lerpf(pet_node.scale.y, 0.78, minf(delta * 2.0, 1.0))
@@ -1342,15 +1352,15 @@ func _make_pet_model(parent: Node3D, pet_type: String, offset: Vector3, amount: 
     body_mesh.radius = 0.38
     body_mesh.height = 0.72
     body.mesh = body_mesh
-    body.position.y = 0.43
-    body.scale = Vector3(1.15, 0.85, 0.85)
+    body.position.y = 0.43 if pet_type != "dragon" else 0.75
+    body.scale = Vector3(1.15, 0.85, 0.85) if pet_type != "dragon" else Vector3(3.2, 1.35, 1.45)
     body.material_override = _mat(Color(0.66, 0.39, 0.20) if pet_type == "dog" else (Color(0.68, 0.70, 0.75) if pet_type == "cat" else Color(0.78, 0.20, 0.08)))
     pet.add_child(body)
     var head := MeshInstance3D.new()
     var head_mesh := SphereMesh.new()
-    head_mesh.radius = 0.28
+    head_mesh.radius = 0.28 if pet_type != "dragon" else 0.62
     head.mesh = head_mesh
-    head.position = Vector3(0, 0.83, -0.22)
+    head.position = Vector3(0, 0.83, -0.22) if pet_type != "dragon" else Vector3(0, 1.0, -2.0)
     head.material_override = _mat(Color(0.75, 0.48, 0.28) if pet_type == "dog" else (Color(0.78, 0.80, 0.84) if pet_type == "cat" else Color(0.95, 0.32, 0.08)))
     pet.add_child(head)
     for side in [-1.0, 1.0]:
@@ -1358,20 +1368,20 @@ func _make_pet_model(parent: Node3D, pet_type: String, offset: Vector3, amount: 
         var ear_mesh := SphereMesh.new()
         ear_mesh.radius = 0.14
         ear.mesh = ear_mesh
-        ear.position = Vector3(side * 0.22, 1.08, -0.22)
-        ear.scale = Vector3(0.65, 1.45, 0.55) if pet_type == "dog" else (Vector3(0.55, 1.8, 0.45) if pet_type == "cat" else Vector3(0.7, 0.7, 1.5))
+        ear.position = Vector3(side * 0.22, 1.08, -0.22) if pet_type != "dragon" else Vector3(side * 0.48, 1.65, -2.05)
+        ear.scale = Vector3(0.65, 1.45, 0.55) if pet_type == "dog" else (Vector3(0.55, 1.8, 0.45) if pet_type == "cat" else Vector3(1.0, 0.65, 2.0))
         ear.material_override = _mat(Color(0.42, 0.22, 0.12) if pet_type == "dog" else (Color(0.48, 0.52, 0.60) if pet_type == "cat" else Color(0.35, 0.08, 0.04)))
         pet.add_child(ear)
     var nose := MeshInstance3D.new()
     var nose_mesh := SphereMesh.new()
     nose_mesh.radius = 0.055
     nose.mesh = nose_mesh
-    nose.position = Vector3(0, 0.80, -0.49)
+    nose.position = Vector3(0, 0.80, -0.49) if pet_type != "dragon" else Vector3(0, 0.95, -2.62)
     nose.material_override = _mat(Color(0.08, 0.06, 0.05))
     pet.add_child(nose)
     var count_label := Label3D.new()
     count_label.text = "×%d" % amount
-    count_label.position = Vector3(0, 1.38, 0)
+    count_label.position = Vector3(0, 1.38, 0) if pet_type != "dragon" else Vector3(0, 3.1, 0)
     count_label.font_size = 24
     count_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
     pet.add_child(count_label)
@@ -1381,8 +1391,9 @@ func _make_pet_model(parent: Node3D, pet_type: String, offset: Vector3, amount: 
             var wing_mesh := SphereMesh.new()
             wing_mesh.radius = 0.30
             wing.mesh = wing_mesh
-            wing.position = Vector3(side * 0.43, 0.62, 0.12)
-            wing.scale = Vector3(1.7, 0.12, 1.25)
+            wing.name = "DragonWingL" if side < 0.0 else "DragonWingR"
+            wing.position = Vector3(side * 1.35, 1.15, 0.15)
+            wing.scale = Vector3(4.0, 0.18, 2.4)
             wing.rotation.z = side * -0.35
             wing.material_override = _mat(Color(0.55, 0.07, 0.025))
             pet.add_child(wing)
@@ -1390,9 +1401,9 @@ func _make_pet_model(parent: Node3D, pet_type: String, offset: Vector3, amount: 
         var tail_mesh := CylinderMesh.new()
         tail_mesh.top_radius = 0.025
         tail_mesh.bottom_radius = 0.13
-        tail_mesh.height = 0.75
+        tail_mesh.height = 2.8
         tail.mesh = tail_mesh
-        tail.position = Vector3(0, 0.35, 0.48)
+        tail.position = Vector3(0, 0.5, 2.45)
         tail.rotation.x = PI * 0.35
         tail.material_override = _mat(Color(0.72, 0.12, 0.025))
         pet.add_child(tail)
@@ -1431,16 +1442,26 @@ func _dragon_roar_fire() -> void:
     var roar_mesh := SphereMesh.new()
     roar_mesh.radius = 1.0
     roar.mesh = roar_mesh
-    roar.position = dragon.position + Vector3(0, 0.8, -1.0)
-    roar.scale = Vector3(1.6, 0.7, 2.5)
+    roar.position = dragon.position + Vector3(0, -3.2, -0.5)
+    roar.scale = Vector3(3.0, 0.12, 3.0)
     var roar_material := _mat(Color(1.0, 0.28, 0.025, 0.72))
     roar_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     roar.material_override = roar_material
     pet_visual_root.add_child(roar)
+    var roar_text := Label3D.new()
+    roar_text.text = "РРРР-РАААР! 🔥"
+    roar_text.font_size =  forty
+    roar_text.position = dragon.position + Vector3(0, 1.8, -1.0)
+    roar_text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    roar_text.modulate = Color(1.0, 0.38, 0.08)
+    pet_visual_root.add_child(roar_text)
     var tween := create_tween()
     tween.tween_property(roar, "scale", Vector3(2.2, 0.9, 3.2), 0.45)
     tween.tween_property(roar_material, "albedo_color:a", 0.0, 0.25)
     tween.tween_callback(roar.queue_free)
+    var text_tween := create_tween()
+    text_tween.tween_interval(0.8)
+    text_tween.tween_callback(roar_text.queue_free)
     _say("🐉 Дракон зарычал огнём! Огненная мутация: %d растений." % affected)
     if affected > 0:
         _update_hud()
