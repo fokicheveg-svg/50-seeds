@@ -888,7 +888,7 @@ func _make_ui() -> void:
     potion_bar.anchor_right = 0.5
     potion_bar.anchor_top = 1.0
     potion_bar.anchor_bottom = 1.0
-    potion_bar.position = Vector2(-250, -292)
+    potion_bar.position = Vector2(-250, -272)
     potion_bar.custom_minimum_size = Vector2(500, 62)
     potion_bar.mouse_filter = Control.MOUSE_FILTER_STOP
     layer.add_child(potion_bar)
@@ -2045,6 +2045,9 @@ func _fire_retro_potion() -> void:
     if bool(target.get("locked", false)):
         _add_lock_label(target)
     _say("🟠 Попадание! Плод стал оранжевым и получил мутацию «Ретро» ×40.")
+    if is_instance_valid(roblox_helper):
+        roblox_helper.queue_free()
+        roblox_helper = null
     _save_game(false)
 
 
@@ -3437,7 +3440,10 @@ func _mutation_multiplier_for_list(mutation_value: Variant) -> float:
         "rainbow": 5.0,
         "colossal": 10.0,
         "huge": 4.0,
-        "frozen": 1.30
+        "frozen": 1.30,
+        "fire": 7.0,
+        "shocked": 20.0,
+        "retro": 40.0
     }
     var mutation_list: Array = mutation_value if mutation_value is Array else ([str(mutation_value)] if str(mutation_value) != "" else [])
     var total_multiplier := 1.0
