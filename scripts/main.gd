@@ -344,7 +344,7 @@ func _physics_process(delta: float) -> void:
         player.velocity.y -= 20.0 * gravity_scale * get_physics_process_delta_time()
     else:
         if Input.is_action_just_pressed("jump"):
-            player.velocity.y = 6.5
+            player.velocity.y = 6.5 * (2.0 if potion_effect_timers.get("jump", 0.0) > 0.0 or potion_effect_timers.get("moon", 0.0) > 0.0 else 1.0)
             _play_sfx("jump")
     player.move_and_slide()
     if player.is_on_floor() and direction.length() > 0.1:
@@ -1942,7 +1942,7 @@ func _use_potion_slot(slot_index: int) -> void:
             _spawn_roblox_helper()
             _say("🟠 Roblox! К тебе подбежал кубический помощник и выдал игрушечный ретро-излучатель. Нажми «Ретро-луч» рядом с плодом!")
         "golden":
-            potion_effect_timers["golden"] = maxf(float(potion_effect_timers.get("golden", 0.0)), 300.0)
+            potion_effect_timers["golden"] = float(potion_effect_timers.get("golden", 0.0)) + 300.0
             _say("🟡 Золотое прикосновение: следующий плод даст ×5 монет.")
         "flight":
             _say("🪽 Полёт активирован на 5 секунд!")
@@ -2023,6 +2023,8 @@ func _fire_retro_potion() -> void:
         mutations.append("retro")
     target["mutation"] = mutations
     _spawn_plant(target)
+    if bool(target.get("locked", false)):
+        _add_lock_label(target)
     _say("🟠 Попадание! Плод стал оранжевым и получил мутацию «Ретро» ×40.")
     _save_game(false)
 
@@ -3624,7 +3626,7 @@ func _update_hud() -> void:
         for p in plots:
             if p["planted"]: planted += 1
             if p["ripe"]: ready += 1
-        hud_label.text = "🌱 Семена: %d\n🪙 Монеты: %d\n🌳 Растёт: %d   🍎 Готово: %d\n🐶 Собак: %d   🐱 Кошек: %d" % [seeds, coins, planted - ready, ready, dog_count, cat_count]
+        hud_label.text = "🌱 Семена: %d\n🪙 Монеты: %d\n🌳 Растёт: %d   🍎 Готово: %d\n🐶 %d   🐱 %d   🐉 %d   🧪 %d" % [seeds, coins, planted - ready, ready, dog_count, cat_count, dragon_count, alchemist_count]
 
 func _play_sfx(kind: String) -> void:
     # Procedural effects: no external audio files or downloads required.
