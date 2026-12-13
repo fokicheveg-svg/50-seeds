@@ -1182,8 +1182,7 @@ func _update_pet_wander(delta: float) -> void:
             pet_idle_timers[key] = randf_range(3.0, 7.0)
         else:
             pet_idle_timers[key] = idle
-        var delta_pos: Vector3 = target - pet.global_position
-        delta_pos.y = 0.0
+        var delta_pos: Vector3 = Vector3(target.x - pet.global_position.x, 0.0, target.z - pet.global_position.z)
         if delta_pos.length() > 0.22:
             pet.global_position += delta_pos.normalized() * minf(delta * 1.25, delta_pos.length())
             pet.rotation.y = atan2(-delta_pos.x, -delta_pos.z)
